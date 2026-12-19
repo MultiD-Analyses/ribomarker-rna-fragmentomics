@@ -1,0 +1,95 @@
+check	status	sample	subject	expected	observed	difference	identity
+C1	equal	S1		928	928	0	trim.pairs_written = fastp read-1 input count
+C2	equal	S1		869	869	0	reads written by trimming (pe: trim.merged_reads, se: trim.reads_written) = map.total_in
+C3	equal	S1	univec_bt1 -> ribospike	840	840	0	map.{tier}.unaligned = the next tier's map.{tier}.reads_in (with --passes, per cell: map.p{pass}.{tier}.unaligned + skipped_window = the next cell's arrived)
+C3	equal	S1	ribospike -> human-rrna_bt1	608	608	0	map.{tier}.unaligned = the next tier's map.{tier}.reads_in (with --passes, per cell: map.p{pass}.{tier}.unaligned + skipped_window = the next cell's arrived)
+C3	equal	S1	human-rrna_bt1 -> human-trnas	554	554	0	map.{tier}.unaligned = the next tier's map.{tier}.reads_in (with --passes, per cell: map.p{pass}.{tier}.unaligned + skipped_window = the next cell's arrived)
+C3	equal	S1	human-trnas -> human-mirna	453	453	0	map.{tier}.unaligned = the next tier's map.{tier}.reads_in (with --passes, per cell: map.p{pass}.{tier}.unaligned + skipped_window = the next cell's arrived)
+C3	equal	S1	human-mirna -> human-star	394	394	0	map.{tier}.unaligned = the next tier's map.{tier}.reads_in (with --passes, per cell: map.p{pass}.{tier}.unaligned + skipped_window = the next cell's arrived)
+C3	equal	S1	human-star -> human-pre	394	394	0	map.{tier}.unaligned = the next tier's map.{tier}.reads_in (with --passes, per cell: map.p{pass}.{tier}.unaligned + skipped_window = the next cell's arrived)
+C3	equal	S1	human-pre -> human-pirna	394	394	0	map.{tier}.unaligned = the next tier's map.{tier}.reads_in (with --passes, per cell: map.p{pass}.{tier}.unaligned + skipped_window = the next cell's arrived)
+C3	equal	S1	human-pirna -> human-ncrna_mt	351	351	0	map.{tier}.unaligned = the next tier's map.{tier}.reads_in (with --passes, per cell: map.p{pass}.{tier}.unaligned + skipped_window = the next cell's arrived)
+C3	equal	S1	human-ncrna_mt -> human-ncrna_snsno	351	351	0	map.{tier}.unaligned = the next tier's map.{tier}.reads_in (with --passes, per cell: map.p{pass}.{tier}.unaligned + skipped_window = the next cell's arrived)
+C3	equal	S1	human-ncrna_snsno -> human-ncrna_other	351	351	0	map.{tier}.unaligned = the next tier's map.{tier}.reads_in (with --passes, per cell: map.p{pass}.{tier}.unaligned + skipped_window = the next cell's arrived)
+C3	equal	S1	human-ncrna_other -> human-ncrna_lnc	351	351	0	map.{tier}.unaligned = the next tier's map.{tier}.reads_in (with --passes, per cell: map.p{pass}.{tier}.unaligned + skipped_window = the next cell's arrived)
+C3	equal	S1	human-ncrna_lnc -> human-cdna	290	290	0	map.{tier}.unaligned = the next tier's map.{tier}.reads_in (with --passes, per cell: map.p{pass}.{tier}.unaligned + skipped_window = the next cell's arrived)
+C3	equal	S1	human-cdna -> human-genome	105	105	0	map.{tier}.unaligned = the next tier's map.{tier}.reads_in (with --passes, per cell: map.p{pass}.{tier}.unaligned + skipped_window = the next cell's arrived)
+C4	equal	S1		13	13	0	map.final_unaligned = assign.unmapped
+C5	equal	S1		869	869	0	assign.mapped + assign.unmapped = reads written by trimming
+C6	equal	S1		69	69	0	assign.removed_by_policy = mapping_total - reads_total in metrics/<sample>.log
+C7	equal	S1		475	475	0	counts.library_size = assign.kept - reads of the classes not in the gene table: pre-mRNA, pre-tRNA, pre-miRNA, genome_unannotated and RiboSpike-* (classcounts)
+C10	equal	S1		856	856	0	assign.unique + assign.multi + spike.reads = assign.mapped
+C11	equal	S1		69	69	0	assign.removed_by_policy = assign.removed_multimap + assign.removed_antisense (counted from mappingstats: Multi if remove_multimap; Antisense if remove_antisense, plus AntisenseMulti if not remove_multimap)
+C1	equal	S2		724	724	0	trim.pairs_written = fastp read-1 input count
+C2	equal	S2		677	677	0	reads written by trimming (pe: trim.merged_reads, se: trim.reads_written) = map.total_in
+C3	equal	S2	univec_bt1 -> ribospike	646	646	0	map.{tier}.unaligned = the next tier's map.{tier}.reads_in (with --passes, per cell: map.p{pass}.{tier}.unaligned + skipped_window = the next cell's arrived)
+C3	equal	S2	ribospike -> human-rrna_bt1	646	646	0	map.{tier}.unaligned = the next tier's map.{tier}.reads_in (with --passes, per cell: map.p{pass}.{tier}.unaligned + skipped_window = the next cell's arrived)
+C3	equal	S2	human-rrna_bt1 -> human-trnas	586	586	0	map.{tier}.unaligned = the next tier's map.{tier}.reads_in (with --passes, per cell: map.p{pass}.{tier}.unaligned + skipped_window = the next cell's arrived)
+C3	equal	S2	human-trnas -> human-mirna	477	477	0	map.{tier}.unaligned = the next tier's map.{tier}.reads_in (with --passes, per cell: map.p{pass}.{tier}.unaligned + skipped_window = the next cell's arrived)
+C3	equal	S2	human-mirna -> human-star	416	416	0	map.{tier}.unaligned = the next tier's map.{tier}.reads_in (with --passes, per cell: map.p{pass}.{tier}.unaligned + skipped_window = the next cell's arrived)
+C3	equal	S2	human-star -> human-pre	416	416	0	map.{tier}.unaligned = the next tier's map.{tier}.reads_in (with --passes, per cell: map.p{pass}.{tier}.unaligned + skipped_window = the next cell's arrived)
+C3	equal	S2	human-pre -> human-pirna	416	416	0	map.{tier}.unaligned = the next tier's map.{tier}.reads_in (with --passes, per cell: map.p{pass}.{tier}.unaligned + skipped_window = the next cell's arrived)
+C3	equal	S2	human-pirna -> human-ncrna_mt	375	375	0	map.{tier}.unaligned = the next tier's map.{tier}.reads_in (with --passes, per cell: map.p{pass}.{tier}.unaligned + skipped_window = the next cell's arrived)
+C3	equal	S2	human-ncrna_mt -> human-ncrna_snsno	375	375	0	map.{tier}.unaligned = the next tier's map.{tier}.reads_in (with --passes, per cell: map.p{pass}.{tier}.unaligned + skipped_window = the next cell's arrived)
+C3	equal	S2	human-ncrna_snsno -> human-ncrna_other	375	375	0	map.{tier}.unaligned = the next tier's map.{tier}.reads_in (with --passes, per cell: map.p{pass}.{tier}.unaligned + skipped_window = the next cell's arrived)
+C3	equal	S2	human-ncrna_other -> human-ncrna_lnc	375	375	0	map.{tier}.unaligned = the next tier's map.{tier}.reads_in (with --passes, per cell: map.p{pass}.{tier}.unaligned + skipped_window = the next cell's arrived)
+C3	equal	S2	human-ncrna_lnc -> human-cdna	308	308	0	map.{tier}.unaligned = the next tier's map.{tier}.reads_in (with --passes, per cell: map.p{pass}.{tier}.unaligned + skipped_window = the next cell's arrived)
+C3	equal	S2	human-cdna -> human-genome	115	115	0	map.{tier}.unaligned = the next tier's map.{tier}.reads_in (with --passes, per cell: map.p{pass}.{tier}.unaligned + skipped_window = the next cell's arrived)
+C4	equal	S2		11	11	0	map.final_unaligned = assign.unmapped
+C5	equal	S2		677	677	0	assign.mapped + assign.unmapped = reads written by trimming
+C6	equal	S2		77	77	0	assign.removed_by_policy = mapping_total - reads_total in metrics/<sample>.log
+C7	equal	S2		503	503	0	counts.library_size = assign.kept - reads of the classes not in the gene table: pre-mRNA, pre-tRNA, pre-miRNA, genome_unannotated and RiboSpike-* (classcounts)
+C10	equal	S2		666	666	0	assign.unique + assign.multi + spike.reads = assign.mapped
+C11	equal	S2		77	77	0	assign.removed_by_policy = assign.removed_multimap + assign.removed_antisense (counted from mappingstats: Multi if remove_multimap; Antisense if remove_antisense, plus AntisenseMulti if not remove_multimap)
+C1	equal	S3		80	80	0	trim.pairs_written = fastp read-1 input count
+C2	equal	S3		80	80	0	reads written by trimming (pe: trim.merged_reads, se: trim.reads_written) = map.total_in
+C3	equal	S3	univec_bt1 -> ribospike	80	80	0	map.{tier}.unaligned = the next tier's map.{tier}.reads_in (with --passes, per cell: map.p{pass}.{tier}.unaligned + skipped_window = the next cell's arrived)
+C3	equal	S3	ribospike -> human-rrna_bt1	80	80	0	map.{tier}.unaligned = the next tier's map.{tier}.reads_in (with --passes, per cell: map.p{pass}.{tier}.unaligned + skipped_window = the next cell's arrived)
+C3	equal	S3	human-rrna_bt1 -> human-trnas	80	80	0	map.{tier}.unaligned = the next tier's map.{tier}.reads_in (with --passes, per cell: map.p{pass}.{tier}.unaligned + skipped_window = the next cell's arrived)
+C3	equal	S3	human-trnas -> human-mirna	80	80	0	map.{tier}.unaligned = the next tier's map.{tier}.reads_in (with --passes, per cell: map.p{pass}.{tier}.unaligned + skipped_window = the next cell's arrived)
+C3	equal	S3	human-mirna -> human-star	80	80	0	map.{tier}.unaligned = the next tier's map.{tier}.reads_in (with --passes, per cell: map.p{pass}.{tier}.unaligned + skipped_window = the next cell's arrived)
+C3	equal	S3	human-star -> human-pre	80	80	0	map.{tier}.unaligned = the next tier's map.{tier}.reads_in (with --passes, per cell: map.p{pass}.{tier}.unaligned + skipped_window = the next cell's arrived)
+C3	equal	S3	human-pre -> human-pirna	80	80	0	map.{tier}.unaligned = the next tier's map.{tier}.reads_in (with --passes, per cell: map.p{pass}.{tier}.unaligned + skipped_window = the next cell's arrived)
+C3	equal	S3	human-pirna -> human-ncrna_mt	80	80	0	map.{tier}.unaligned = the next tier's map.{tier}.reads_in (with --passes, per cell: map.p{pass}.{tier}.unaligned + skipped_window = the next cell's arrived)
+C3	equal	S3	human-ncrna_mt -> human-ncrna_snsno	80	80	0	map.{tier}.unaligned = the next tier's map.{tier}.reads_in (with --passes, per cell: map.p{pass}.{tier}.unaligned + skipped_window = the next cell's arrived)
+C3	equal	S3	human-ncrna_snsno -> human-ncrna_other	80	80	0	map.{tier}.unaligned = the next tier's map.{tier}.reads_in (with --passes, per cell: map.p{pass}.{tier}.unaligned + skipped_window = the next cell's arrived)
+C3	equal	S3	human-ncrna_other -> human-ncrna_lnc	80	80	0	map.{tier}.unaligned = the next tier's map.{tier}.reads_in (with --passes, per cell: map.p{pass}.{tier}.unaligned + skipped_window = the next cell's arrived)
+C3	equal	S3	human-ncrna_lnc -> human-cdna	60	60	0	map.{tier}.unaligned = the next tier's map.{tier}.reads_in (with --passes, per cell: map.p{pass}.{tier}.unaligned + skipped_window = the next cell's arrived)
+C3	equal	S3	human-cdna -> human-genome	0	0	0	map.{tier}.unaligned = the next tier's map.{tier}.reads_in (with --passes, per cell: map.p{pass}.{tier}.unaligned + skipped_window = the next cell's arrived)
+C4	equal	S3		0	0	0	map.final_unaligned = assign.unmapped
+C5	equal	S3		80	80	0	assign.mapped + assign.unmapped = reads written by trimming
+C6	equal	S3		0	0	0	assign.removed_by_policy = mapping_total - reads_total in metrics/<sample>.log
+C7	equal	S3		80	80	0	counts.library_size = assign.kept - reads of the classes not in the gene table: pre-mRNA, pre-tRNA, pre-miRNA, genome_unannotated and RiboSpike-* (classcounts)
+C10	equal	S3		80	80	0	assign.unique + assign.multi + spike.reads = assign.mapped
+C11	equal	S3		0	0	0	assign.removed_by_policy = assign.removed_multimap + assign.removed_antisense (counted from mappingstats: Multi if remove_multimap; Antisense if remove_antisense, plus AntisenseMulti if not remove_multimap)
+C1	equal	S4		112	112	0	trim.pairs_written = fastp read-1 input count
+C2	equal	S4		112	112	0	reads written by trimming (pe: trim.merged_reads, se: trim.reads_written) = map.total_in
+C3	equal	S4	univec_bt1 -> ribospike	112	112	0	map.{tier}.unaligned = the next tier's map.{tier}.reads_in (with --passes, per cell: map.p{pass}.{tier}.unaligned + skipped_window = the next cell's arrived)
+C3	equal	S4	ribospike -> human-rrna_bt1	112	112	0	map.{tier}.unaligned = the next tier's map.{tier}.reads_in (with --passes, per cell: map.p{pass}.{tier}.unaligned + skipped_window = the next cell's arrived)
+C3	equal	S4	human-rrna_bt1 -> human-trnas	112	112	0	map.{tier}.unaligned = the next tier's map.{tier}.reads_in (with --passes, per cell: map.p{pass}.{tier}.unaligned + skipped_window = the next cell's arrived)
+C3	equal	S4	human-trnas -> human-mirna	112	112	0	map.{tier}.unaligned = the next tier's map.{tier}.reads_in (with --passes, per cell: map.p{pass}.{tier}.unaligned + skipped_window = the next cell's arrived)
+C3	equal	S4	human-mirna -> human-star	112	112	0	map.{tier}.unaligned = the next tier's map.{tier}.reads_in (with --passes, per cell: map.p{pass}.{tier}.unaligned + skipped_window = the next cell's arrived)
+C3	equal	S4	human-star -> human-pre	112	112	0	map.{tier}.unaligned = the next tier's map.{tier}.reads_in (with --passes, per cell: map.p{pass}.{tier}.unaligned + skipped_window = the next cell's arrived)
+C3	equal	S4	human-pre -> human-pirna	112	112	0	map.{tier}.unaligned = the next tier's map.{tier}.reads_in (with --passes, per cell: map.p{pass}.{tier}.unaligned + skipped_window = the next cell's arrived)
+C3	equal	S4	human-pirna -> human-ncrna_mt	112	112	0	map.{tier}.unaligned = the next tier's map.{tier}.reads_in (with --passes, per cell: map.p{pass}.{tier}.unaligned + skipped_window = the next cell's arrived)
+C3	equal	S4	human-ncrna_mt -> human-ncrna_snsno	89	89	0	map.{tier}.unaligned = the next tier's map.{tier}.reads_in (with --passes, per cell: map.p{pass}.{tier}.unaligned + skipped_window = the next cell's arrived)
+C3	equal	S4	human-ncrna_snsno -> human-ncrna_other	48	48	0	map.{tier}.unaligned = the next tier's map.{tier}.reads_in (with --passes, per cell: map.p{pass}.{tier}.unaligned + skipped_window = the next cell's arrived)
+C3	equal	S4	human-ncrna_other -> human-ncrna_lnc	29	29	0	map.{tier}.unaligned = the next tier's map.{tier}.reads_in (with --passes, per cell: map.p{pass}.{tier}.unaligned + skipped_window = the next cell's arrived)
+C3	equal	S4	human-ncrna_lnc -> human-cdna	0	0	0	map.{tier}.unaligned = the next tier's map.{tier}.reads_in (with --passes, per cell: map.p{pass}.{tier}.unaligned + skipped_window = the next cell's arrived)
+C3	equal	S4	human-cdna -> human-genome	0	0	0	map.{tier}.unaligned = the next tier's map.{tier}.reads_in (with --passes, per cell: map.p{pass}.{tier}.unaligned + skipped_window = the next cell's arrived)
+C4	equal	S4		0	0	0	map.final_unaligned = assign.unmapped
+C5	equal	S4		112	112	0	assign.mapped + assign.unmapped = reads written by trimming
+C6	equal	S4		0	0	0	assign.removed_by_policy = mapping_total - reads_total in metrics/<sample>.log
+C7	equal	S4		112	112	0	counts.library_size = assign.kept - reads of the classes not in the gene table: pre-mRNA, pre-tRNA, pre-miRNA, genome_unannotated and RiboSpike-* (classcounts)
+C10	equal	S4		112	112	0	assign.unique + assign.multi + spike.reads = assign.mapped
+C11	equal	S4		0	0	0	assign.removed_by_policy = assign.removed_multimap + assign.removed_antisense (counted from mappingstats: Multi if remove_multimap; Antisense if remove_antisense, plus AntisenseMulti if not remove_multimap)
+C8	equal	run	reference BED of species 'human'	0	0	0	the reference BED contains no contigs named for another species
+C9	equal	run	*-mappingstats.csv	['S1', 'S2', 'S3', 'S4']	['S1', 'S2', 'S3', 'S4']		every result table contains exactly the samples of the sample sheet
+C9	equal	run	*-classcounts.csv	['S1', 'S2', 'S3', 'S4']	['S1', 'S2', 'S3', 'S4']		every result table contains exactly the samples of the sample sheet
+C9	equal	run	*-classlengths.csv	['S1', 'S2', 'S3', 'S4']	['S1', 'S2', 'S3', 'S4']		every result table contains exactly the samples of the sample sheet
+C9	equal	run	*-classdistinctseqs.csv	['S1', 'S2', 'S3', 'S4']	['S1', 'S2', 'S3', 'S4']		every result table contains exactly the samples of the sample sheet
+C9	equal	run	*-genecounts.csv	['S1', 'S2', 'S3', 'S4']	['S1', 'S2', 'S3', 'S4']		every result table contains exactly the samples of the sample sheet
+C9	equal	run	ribospike/results/*-readorigin.csv	['S1', 'S2', 'S3', 'S4']	['S1', 'S2', 'S3', 'S4']		every result table contains exactly the samples of the sample sheet
+C9	equal	run	ribospike/results/*-ribospike.csv	['S1', 'S2', 'S3', 'S4']	['S1', 'S2', 'S3', 'S4']		every result table contains exactly the samples of the sample sheet
+C9	equal	run	ribospike/results/*-spikelengths.csv	['S1', 'S2', 'S3', 'S4']	['S1', 'S2', 'S3', 'S4']		every result table contains exactly the samples of the sample sheet
+C9	equal	run	samples.trimmed.csv	['S1', 'S2', 'S3', 'S4']	['S1', 'S2', 'S3', 'S4']		every result table contains exactly the samples of the sample sheet

@@ -5,16 +5,17 @@
 #   ribomarker SHEET OUTPUT [options]    run the pipeline (SHEET: your sample sheet, a CSV file in the
 #                                        folder of the FASTQ files; OUTPUT: results)
 #   ribomarker --demo OUTPUT             test the installation (a few minutes)
+#   ribomarker report RUN --sheet FILE   make a finished run's QC report again with a metadata sheet (0.4.1)
 #   ribomarker --help                    all options
 #
 # Options: --threads N (default 8), --species NAME, --run-id NAME, --config FILE,
 # --references FOLDER, --tiers FILE, --passes FILE, --rna-classes FILE, --unlock. Folders and files are your own paths; this script mounts them into
 # the container (the sheet's folder and the files read-only) and writes the docker run command.
-# Image: $RIBOMARKER_IMAGE (default dockermultid/ribomarker-rna-fragmentomics:0.4.0).
+# Image: $RIBOMARKER_IMAGE (default dockermultid/ribomarker-rna-fragmentomics:0.4.1).
 ###############################################################################
 set -euo pipefail
 
-IMAGE=${RIBOMARKER_IMAGE:-dockermultid/ribomarker-rna-fragmentomics:0.4.0}
+IMAGE=${RIBOMARKER_IMAGE:-dockermultid/ribomarker-rna-fragmentomics:0.4.1}
 DOCKER=${RIBOMARKER_DOCKER:-docker}       # the tests put a stand-in here that prints the command
 DEFAULT_THREADS=8
 
@@ -25,6 +26,29 @@ file_path() { echo "$(folder_path "$(dirname "$1")")/$(basename "$1")"; }   # ab
 docker_args=(run --rm --init --network none --user "$(id -u):$(id -g)")
 if [[ -t 0 && -t 1 ]]; then
   docker_args+=(-it)                       # a terminal: live output, and Ctrl-C stops the run cleanly
+fi
+
+# report RUN --sheet FILE [--report-group COLUMN] (release 0.4.1): the run folder mounted writable, the sheet read-only
+if [[ ${1:-} == report ]]; then
+  shift
+  run_dir=; metadata=; report_args=()
+  while (( $# )); do
+    case $1 in
+      --sheet)        (( $# >= 2 )) || fail "--sheet needs a file"; metadata=$2; shift 2 ;;
+      --report-group) (( $# >= 2 )) || fail "--report-group needs a column"; report_args+=(--report-group "$2"); shift 2 ;;
+      -h|--help)      echo "ribomarker report RUN --sheet FILE [--report-group COLUMN]   (RUN: a finished run folder or a cohort folder; FILE: a sheet with a column sample)"; exit 0 ;;
+      -*)             fail "unknown option $1 of report (ribomarker report --help)" ;;
+      *)              [[ -z $run_dir ]] || fail "usage: ribomarker report RUN --sheet FILE"; run_dir=$1; shift ;;
+    esac
+  done
+  [[ -n $run_dir && -n $metadata ]] || fail "usage: ribomarker report RUN --sheet FILE [--report-group COLUMN]"
+  [[ -d $run_dir ]] || fail "run folder not found: $run_dir"
+  [[ -f $metadata ]] || fail "sheet not found: $metadata"
+  command -v "$DOCKER" > /dev/null || fail "Docker is not installed; see https://docs.docker.com/get-docker/"
+  "$DOCKER" info > /dev/null 2>&1 || fail "Docker is not running; start Docker Desktop (or the Docker service) and try again"
+  docker_args+=(-v "$(folder_path "$run_dir"):/data/run" -v "$(file_path "$metadata"):/data/metadata/$(basename "$metadata"):ro")
+  exec "$DOCKER" "${docker_args[@]}" "$IMAGE" report /data/run --sheet "/data/metadata/$(basename "$metadata")" \
+    ${report_args[@]+"${report_args[@]}"}
 fi
 run_args=()
 paths=()
@@ -63,6 +87,7 @@ command -v "$DOCKER" > /dev/null || fail "Docker is not installed; see https://d
 if [[ $help == yes ]]; then
   echo "ribomarker SHEET OUTPUT [options]   (SHEET: your sample sheet, in the folder of the FASTQ files; OUTPUT: the results folder; default 8 threads)"
   echo "ribomarker --demo OUTPUT            (test the installation)"
+  echo "ribomarker report RUN --sheet FILE   (make a finished run's QC report again with a metadata sheet)"
   echo "The options are those of the pipeline's run command, with your own paths for files and folders:"
   echo
   exec "$DOCKER" run --rm "$IMAGE" run --help

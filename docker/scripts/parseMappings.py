@@ -346,7 +346,7 @@ class ParseMappings(object):
         biotypes = biotypes + ['unannotated']
 
         if os.path.exists(f'{bampath}{sample}.merged.bam') is True:
-            bam = pysam.AlignmentFile(f'{bampath}{sample}.merged.bam', 'rb')
+            bam = pysam.AlignmentFile(f'{bampath}{sample}.merged.bam', 'rb', check_sq=False)   # an empty sample's BAM has no @SQ lines (release 0.4.1)
             sample_logdata = {}
             sample_logdata['sample'] = sample
             sample_logdata['input_bam'] = f'{bampath}{sample}.merged.bam'
@@ -591,6 +591,8 @@ class ParseMappings(object):
         read_biotype_df = read_biotype_df.loc[sorted_biotypes]
 
         read_length_df = read_length_df.loc[sorted_biotypes]
+        if read_length_df.empty:       # a sample without reads: one row of zeros, so that the table lists it (C9; 0.4.1)
+            read_length_df = pd.DataFrame(index=[self.classes.class_of('unmapped')])
         read_length_df['sample'] = sample
         read_length_df = read_length_df.reset_index().rename(columns={'index':'rna_class'})
         longest = max([150] + [length for length in lengths.columns if lengths[length].values[0] > 0])
@@ -598,12 +600,18 @@ class ParseMappings(object):
 
         ## Get the number of distinct sequences for each feature by finding the length of the dictionary
         ## loop through the dictionary, find the length of the dictionary to make a dataframe of feature,length_of_distinct_sequences
-        read_feature_distinctseqs_df = pd.DataFrame({k: [len(v)] for k, v in read_feature_distinctseqs_dict.items()}).T.rename(columns={0:'distinct_sequences'}).reset_index().rename(columns={'index':'feature'})
-        read_biotypes_distinctseqs_df = pd.DataFrame({k: [len(v)] for k, v in read_biotypes_distinctseqs_dict.items()}).T.rename(columns={0:'distinct_sequences'}).reset_index().rename(columns={'index':'rna_class'})
+        # built column by column, so that a sample without feature reads gets the columns too (release 0.4.1)
+        read_feature_distinctseqs_df = pd.DataFrame({'feature': list(read_feature_distinctseqs_dict),
+                                                     'distinct_sequences': [len(v) for v in read_feature_distinctseqs_dict.values()]})
+        read_biotypes_distinctseqs_df = pd.DataFrame({'rna_class': list(read_biotypes_distinctseqs_dict),
+                                                      'distinct_sequences': [len(v) for v in read_biotypes_distinctseqs_dict.values()]})
         read_biotypes_distinctseqs_df['sample'] = sample
         read_feature_distinctseqs_df['sample'] = sample
         read_feature_distinctseqs_df = read_feature_distinctseqs_df.pivot(index='feature', columns='sample', values='distinct_sequences').fillna(0).astype(int)
         read_biotypes_distinctseqs_df = read_biotypes_distinctseqs_df.pivot(index='rna_class', columns='sample', values='distinct_sequences').fillna(0).astype(int)
+        for df in (read_feature_distinctseqs_df, read_biotypes_distinctseqs_df):
+            if sample not in df.columns:   # a sample without feature reads: its column, 0 everywhere (C9; 0.4.1)
+                df[sample] = pd.Series(dtype=int)
 
         del read_feature_dict
         del read_biotype_dict
@@ -699,7 +707,7 @@ class ParseMappings(object):
             run(cmd)
 
             try:
-                bamfile = pysam.AlignmentFile(f'{bampath}/{sample}.bam', 'rb')
+                bamfile = pysam.AlignmentFile(f'{bampath}/{sample}.bam', 'rb', check_sq=False)   # see parse_mapping_bed_distinct
                 need_csi = any([len(ref) > 512000000 for ref in bamfile.header.references])
                 bamfile.close()
             except FileNotFoundError:

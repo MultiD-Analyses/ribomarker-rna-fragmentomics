@@ -5,7 +5,7 @@ split_ncrna.py -- split the Ensembl ncRNA reference into four sub-references (re
   python buildDB/split_ncrna.py docker/assets --species human \
          --saved-manifest <copy of the MANIFEST before the split>/MANIFEST_human.json [--threads 8]
 
-The four sub-references, in this order at the position of the old ncrna tier (order decided by Martin):
+The four sub-references, in this order at the position of the old ncrna tier:
 
   ncrna_mt      Mt_tRNA, Mt_rRNA
   ncrna_snsno   snRNA, snoRNA, scaRNA

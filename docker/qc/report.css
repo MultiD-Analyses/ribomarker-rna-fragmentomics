@@ -1,6 +1,6 @@
 /* Additions to MultiQC's style for the technical QC report (qcReport.py passes this file as custom_css_files).
    Rows of plot buttons wrap instead of running off the right edge (the read-length plots have one button per
-   RNA class, RealSeq review #12-#14). */
+   RNA class). */
 .dataset-switch-group { flex-wrap: wrap; }
 .dataset-switch-group .btn { margin-bottom: 2px; }
 /* Settings (report.js): a line of their own above the other buttons; rounded, blue, with a label */
@@ -23,3 +23,31 @@
 .rm-colour-key { display: flex; flex-wrap: wrap; gap: 2px 12px; font-size: 0.85rem; }
 .rm-colour-chip { font-weight: 600; display: inline-flex; align-items: center; cursor: pointer; margin: 0; }
 .rm-colour-chip input[type=color] { width: 1.4rem; height: 1.4rem; padding: 0; border: none; background: none; cursor: pointer; }
+/* The report's views (report.js): two buttons below General Statistics, each showing or hiding
+   its sections, which follow the buttons */
+#rm-view-bar { display: flex; flex-wrap: wrap; gap: 10px; margin: 1.5rem 0 1rem; }
+.rm-view-button { display: flex; align-items: baseline; gap: 8px; border: 1px solid #2a78d6; color: #1c5cab;
+                  background: transparent; border-radius: 0.5rem; padding: 0.5rem 1rem; text-align: left; }
+.rm-view-button b { font-size: 1.05rem; }
+.rm-view-button small { color: inherit; opacity: 0.8; }
+.rm-view-button .rm-view-arrow::before { content: "\25B8"; }
+.rm-view-button.active { background: #2a78d6; color: #ffffff; }
+.rm-view-button.active .rm-view-arrow::before { content: "\25BE"; }
+.rm-view-head { font-size: 1.3rem; font-weight: 600; color: #1c5cab; border-bottom: 2px solid #2a78d6;
+                margin: 1.5rem 0 0.5rem; padding-bottom: 2px; }
+[data-bs-theme="dark"] .rm-view-button { border-color: #3987e5; color: #86b6ef; }
+[data-bs-theme="dark"] .rm-view-button.active { background: #3987e5; color: #ffffff; }
+[data-bs-theme="dark"] .rm-view-head { color: #86b6ef; border-color: #3987e5; }
+/* Groups: the line of the chosen column (its groups and sizes) */
+.rm-group-info { margin: 6px 0; }
+.rm-group-notes { margin: 2px 0 0; font-size: 0.85rem; }
+/* The hover table of the Groups plots (report.js) */
+#rm-tip { position: fixed; z-index: 100000; display: none; pointer-events: none; background: #ffffff;
+          color: #3c3c3c; border: 1px solid #c8c8c8; border-radius: 4px; padding: 6px 8px; font-size: 0.8rem;
+          box-shadow: 0 2px 6px rgba(0, 0, 0, 0.15); }
+#rm-tip .rm-tip-head { font-weight: 600; margin-bottom: 4px; }
+#rm-tip table { border-collapse: collapse; }
+#rm-tip td, #rm-tip th { padding: 1px 6px 1px 0; white-space: nowrap; }
+#rm-tip th { font-weight: 600; border-bottom: 1px solid #e0e0e0; }
+#rm-tip td + td, #rm-tip th + th { text-align: right; }
+[data-bs-theme="dark"] #rm-tip { background: #2b2b2b; color: #e0e0e0; border-color: #555555; }

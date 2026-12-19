@@ -67,8 +67,10 @@ SET_BY_RUN = {'dbdir', 'input_dir', 'output_prefix', 'samples', 'host_input_dir'
 DEFAULT_THREADS = 8          # the starters' default too; MINUTES_PER_R1_GB was measured with 8
 MIN_MEMORY_GB = 12           # warning below this (8 threads: peak 4.1 GB with 2 samples, 8.1 GB with 6
                              # samples whose largest had 0.67 GB of R1; the peak grows with sample size)
-MINUTES_PER_R1_GB = 165      # measured on a laptop, 8 threads: 37-41 min for 0.30 GB of R1 files (2 samples),
-                             # 281 min for 1.72 GB (6 samples, Windows starter); the slower one is used
+MINUTES_PER_R1_GB = 113      # measured for release 0.4.1 on a laptop, 8 threads: 98-113 min per GB of R1 over
+                             # 5 runs of 0.7 to 1.7 GB of R1; the slower one is used. Small samples cost more per GB
+                             # (11 min for 0.046 GB), so for many small samples the estimate is too short. 0.4.0 had
+                             # 165, from two runs.
 DISK_FACTOR = 3              # free space needed: 3 x input + 1 GB (level C: outputs 1.5 x input; peak not measured)
 
 
@@ -81,13 +83,14 @@ def say(message=''):
 
 
 # ----------------------------------------------------------------------------- the sample sheet
-def read_sheet(path):
+def read_sheet(path, fastq_dir=None):
     """The user's sample sheet: ([(sample, fastq_file, fastq_file2 or '')], 'pe' or 'se').
     One row per sample; the columns sample, fastq_file and (paired-end) fastq_file2 by name, in any order;
     other columns are left alone (the sheet is copied to the results). Comma or semicolon separated, UTF-8
-    with or without a byte-order mark. The FASTQ files are in the sheet's folder, named without a path.
-    All problems are reported together."""
+    with or without a byte-order mark. The FASTQ files are in the sheet's folder, named without a path, or in
+    fastq_dir when it is given (run --fastq-dir, release 0.4.1). All problems are reported together."""
     path = Path(path)
+    folder = fastq_dir or path.parent                 # where the FASTQ files are
     if not path.is_file():
         raise RunError(f'sample sheet not found: {path}')
     try:
@@ -154,8 +157,9 @@ def read_sheet(path):
     files = [f for _, _, r1, r2 in rows for f in (r1, r2) if f]
     with_path = [f for f in files if '/' in f or '\\' in f]
     if with_path:
-        problems.append(f'fastq_file and fastq_file2 must be names of files in the folder of the sample sheet '
-                        f'({path.parent}), without a path: ' + ', '.join(with_path))
+        where = f'the FASTQ folder ({folder})' if fastq_dir else f'the folder of the sample sheet ({folder})'
+        problems.append(f'fastq_file and fastq_file2 must be names of files in {where}, without a path: '
+                        + ', '.join(with_path))
     bad_name = [f for f in files if f not in with_path and not FILE.match(f)]
     if bad_name:
         problems.append('FASTQ file names may contain only letters, digits, ".", "_" and "-" (no spaces or '
@@ -163,9 +167,9 @@ def read_sheet(path):
     not_gz = [f for f in files if not f.lower().endswith(FASTQ_ENDINGS)]
     if not_gz:
         problems.append('FASTQ files must be gzip-compressed and end in .fastq.gz or .fq.gz: ' + ', '.join(not_gz))
-    not_found = [f for f in files if f not in with_path and not (path.parent / f).is_file()]
+    not_found = [f for f in files if f not in with_path and not (folder / f).is_file()]
     if not_found:
-        problems.append(f'not found in {path.parent}: ' + ', '.join(not_found))
+        problems.append(f'not found in {folder}: ' + ', '.join(not_found))
     repeated = sorted({f for f in files if files.count(f) > 1})
     if repeated:
         problems.append('files listed more than once (each file belongs to one sample and one read): '
@@ -292,11 +296,13 @@ def check_class_table(references, species, explicit=None, tiers_file=None):
     missing = classes.check_labels(labels, quiet=True)
     warnings = [f'{len(missing)} label(s) of {species}.bed not in the RNA class table {Path(path).name}: '
                 f'{", ".join(missing)}; each is counted as its own class'] if missing else []
-    _, rows, _, _ = resolve_schedule(references, species, tiers_file, count_ribospike=False)  # order checked before
+    # all the references of the folder, not only those an order file keeps: a reference the order file leaves out
+    # has its own warning (prepare), so the class table naming it is no surprise (release 0.4.1)
+    _, rows, _, _ = resolve_schedule(references, species, None, count_ribospike=False)
     unknown = classes.unknown_tiers(row['reference'] for row in rows)
     if unknown:
-        warnings.append(f'the RNA class table {Path(path).name} names tiers that the tier list does not have: '
-                        f'{", ".join(unknown)} (misspelt, or a table for other references)'
+        warnings.append(f'the RNA class table {Path(path).name} names references that this run\'s references do not '
+                        f'have: {", ".join(unknown)} (misspelt, or a table for other references)'
                         f'{classes.split_tier_note(unknown)}')
     warnings += classes.obsolete_rows()
     return path, warnings
@@ -426,6 +432,9 @@ def parse_args(argv):
                     + ', '.join(sorted(ALLOWED_KEYS)))
     ap.add_argument('--run-id', help='name of the run folder and the report title (default: ribomarker)')
     ap.add_argument('--references', default=str(REFERENCES), help='references folder (default: %(default)s)')
+    ap.add_argument('--fastq-dir', help='folder of the FASTQ files, when they are not in the folder of the sample '
+                                        'sheet (the sheet still names them without a path; the starters do not '
+                                        'take this option)')
     ap.add_argument('--tiers', help='experimental: an order file (one column, header "tier", then the reference names '
                                     'in the order to use; copy tables/order.tsv of any 0.4.0 run and change it)')
     ap.add_argument('--passes', help='experimental: a passes file (tab-separated: pass, applies_to, max_mismatches, '
@@ -448,11 +457,19 @@ def prepare(args):
     references = Path(args.references).resolve()
     if args.config is not None and not Path(args.config).is_file():
         raise RunError(f'--config: file not found: {args.config}')
-    samples, mode = read_sheet(sheet_path)
-    input_dir = sheet_path.parent
-    if output == input_dir or input_dir in output.parents:
+    fastq_dir = getattr(args, 'fastq_dir', None)     # --fastq-dir (release 0.4.1); without it, 0.4.0's path
+    if fastq_dir is not None:
+        fastq_dir = Path(fastq_dir).resolve()
+        if not fastq_dir.is_dir():
+            raise RunError(f'--fastq-dir: folder not found: {args.fastq_dir}')
+    samples, mode = read_sheet(sheet_path, fastq_dir)
+    input_dir = fastq_dir or sheet_path.parent
+    if output == sheet_path.parent or sheet_path.parent in output.parents:
         raise RunError('the output folder must not be the folder of the sample sheet or lie inside it')
-    for label, path in (('sample sheet', input_dir), ('output', output), ('references', references)):
+    if fastq_dir and (output == fastq_dir or fastq_dir in output.parents):
+        raise RunError('the output folder must not be the FASTQ folder (--fastq-dir) or lie inside it')
+    for label, path in (('FASTQ' if fastq_dir else 'sample sheet', input_dir), ('output', output),
+                        ('references', references)):
         if ' ' in str(path):
             raise RunError(f'the {label} folder path contains a space ({path}); the pipeline cannot handle '
                            'spaces in paths. Use a folder without spaces (in Docker this does not apply).')
@@ -656,24 +673,34 @@ def run_snakemake(p, unlock):
         # Snakemake then stops its jobs and removes its lock; its last messages still reach run.log, and
         # main() marks the run as interrupted. Closing the terminal (SIGHUP) or `docker stop` (SIGTERM)
         # stop it the same way.
-        process = subprocess.Popen(base + ['--cores', str(p['threads']), '--rerun-incomplete'],   # no --keep-incomplete
-                                   cwd=p['output'], stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                                   text=True, errors='replace', start_new_session=True,
-                                   # PYTHONUNBUFFERED: the scripts' lines reach run.log in order; RIBOMARKER_RUN:
-                                   # the Snakefile leaves the schedule printout to run
-                                   env=dict(os.environ, PYTHONUNBUFFERED='1', RIBOMARKER_RUN='1'))
-        interrupted = []
+        # The handlers come before Snakemake starts (release 0.4.1): Snakemake then starts with the default SIGINT
+        # even when run itself started with it ignored (a background job of a script, e.g. a cluster job without a
+        # container), and a signal while it starts is not lost.
+        interrupted, started = [], []
 
         def stop(signum, frame):
             interrupted.append(signum)
-            try:
-                os.killpg(process.pid, signal.SIGINT)
-            except ProcessLookupError:
-                pass                                   # Snakemake has already ended
+            if started:
+                try:
+                    os.killpg(started[0].pid, signal.SIGINT)
+                except ProcessLookupError:
+                    pass                                   # Snakemake has already ended
         previous = {s: signal.signal(s, stop) for s in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)}
-        peak = p.setdefault('memory_peak', {})
-        threading.Thread(target=watch_memory, args=(process, peak), daemon=True).start()
         try:
+            if interrupted:                                # a signal came before Snakemake started: not started
+                raise KeyboardInterrupt
+            # no --keep-incomplete
+            process = subprocess.Popen(base + ['--cores', str(p['threads']), '--rerun-incomplete'],
+                                       cwd=p['output'], stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                       text=True, errors='replace', start_new_session=True,
+                                       # PYTHONUNBUFFERED: the scripts' lines reach run.log in order; RIBOMARKER_RUN:
+                                       # the Snakefile leaves the schedule printout to run
+                                       env=dict(os.environ, PYTHONUNBUFFERED='1', RIBOMARKER_RUN='1'))
+            started.append(process)
+            if interrupted:                                # a signal came while Snakemake was starting
+                os.killpg(process.pid, signal.SIGINT)
+            peak = p.setdefault('memory_peak', {})
+            threading.Thread(target=watch_memory, args=(process, peak), daemon=True).start()
             copy_output(process, out)
             status = process.wait()
         finally:

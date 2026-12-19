@@ -2,6 +2,33 @@
 
 All notable changes are listed here. Versions follow `MAJOR.MINOR.PATCH`; while the version is 0.x, a change that alters results (including a new reference build) raises the minor version, other changes the patch version. The git tag `v<version>` and the image tag `<version>` belong to the same commit.
 
+## 0.4.1 – 2026-12-19
+
+Results do not change: a run gives the same counts, tables and metrics as with 0.4.0. New are optional commands for a large cohort run in batches, for example on a computer cluster with SLURM and Apptainer (user guide, *Cohorts in batches*); a single run needs none of them. The outputs of `run` are as before, except that its QC report gains the section *Groups*, two views (*Groups*, *Per sample*) opened by buttons, and the file `qc/group_summary.tsv`; its one new option is `--fastq-dir`, and the starters gain the command `report`. Batches of 0.4.0 and 0.4.1 cannot be merged with each other: `merge` takes batches of one version only.
+
+### New
+
+- **`run --fastq-dir DIR`:** the FASTQ files may lie in another folder than the sample sheet; the sheet still names them without a path. `OUTPUT` must not be `DIR` or lie inside it. The starters do not take the option.
+- **`batches`:** splits a cohort's sample sheet into batches of consecutive samples (at most `--max-samples` samples and `--max-gb` GB of R1 files each) and writes one sheet per batch and a SLURM job-array script that runs each batch with `run` inside the Apptainer image. It checks the whole sheet first, and prints a table of the batches with the samples, the GB of R1 files and estimates of time and disk measured on a laptop, then the next steps with their commands (also in `next_steps.txt`). The script stops a batch cleanly 15 minutes before its time limit; submitted again, the batch resumes.
+- **`merge`:** joins the batches into one cohort folder, laid out as one run of all samples would have written it, after checking that the batches belong together (finished, valid, the same version, code, references, settings and tables, every sample of the cohort sheet in exactly one batch, unless named in `--allow-missing`). The folder holds the merged tables, every sample's BAM, coverage, trimmed-read and log files as hard links to the batches' (no extra disk; `--copy` copies them instead), one QC report of all samples, made as a run makes its own, and each batch's own record under `batches/`. It refuses with codes M1–M14 and writes nothing then; it records what it merged in `merge_status.json`, and checks every sample against its batch before keeping anything.
+- **The cohort summary** (`<cohort>-cohort_summary.tsv`, written by `merge`): one row per sample with the read numbers, the shares of the main RNA classes, the spike-ins, the median read length, the library size, the miRNAs detected and the miR-451a / miR-23a-3p ratio, so that a cohort can be read in one table.
+- **Groups in the QC report:** for every column of the sample sheet with 2 to 8 values, the main numbers per group of samples (groups of at least 3 samples) as box plots in three panels (read fate, RNA classes, library) whose hover gives n, median, quartiles and range; read length per group (median and a Q1–Q3 band), composition and spike-in recovery per group; the column chosen in *Colour samples by* chooses the groups. Descriptive only. The numbers are also in `qc/group_summary.tsv`.
+- **Views in the QC report:** *Samples*, the guide and *General Statistics* stay at the top and the run's details at the bottom; between them the buttons *Groups* and *Per sample* show one view at a time, both closed when the report opens.
+- **Colour samples by** opens, without `report_group`, at the first sheet column that can group the samples (in 0.4.0: none).
+- **`report`:** makes a finished run's (or a cohort's) QC report again with a metadata sheet, so that its columns colour and group the samples, without running the pipeline again. It changes only the report's files (kept from before in `qc/previous/`), not the results, `qc_metrics.json` or the verdict. In the image and in the starters (`./ribomarker report RUN --sheet FILE`).
+- **Apptainer:** the image runs under Apptainer with its built-in references (tested with Apptainer 1.5.5); the user guide gives the commands.
+
+### Changed
+
+- **`run` stops Snakemake also when it was started with SIGINT ignored**, as a program started in the background of a script is (`run ... &` in a cluster job without a container). Before, Snakemake inherited the ignored SIGINT, so after Ctrl-C, `kill` (SIGTERM) or a closed terminal it ran on to its end, and `run` then marked the finished run as `interrupted`. A signal that arrives while Snakemake is starting is no longer lost either. Under Docker, and under Apptainer 1.5.5 (tested), 0.4.0 already stopped cleanly.
+- The time estimate printed before a run uses 113 minutes per GB of R1 files at 8 threads, measured for this release on five runs of 0.7 to 1.7 GB of R1 files (98–113 min per GB); before, 165. Estimates are about a third shorter. For many small samples the estimate is too short (small samples cost more per GB).
+- The warning about the RNA class table that `run` prints before the start no longer names references that an order file (`--tiers`) leaves out; those have a warning of their own (`--tiers X leaves out ...; not used in this run`). It now reads "names references that this run's references do not have" (before: "names tiers that the tier list does not have"). The pipeline's own warning, in the log once it starts (and on the config route), is unchanged.
+- **A sample without reads, or whose reads align nowhere, no longer stops the run.** 0.4.0 stopped in the counting step or the QC report; now the sample's counts are 0 and the checks that need reads are "not evaluable". Samples with reads are counted exactly as before.
+
+### Documentation
+
+- The user guide's requirements give the new time measurements and the measured disk peak (one deep sample alone can need more space than `run`'s check asks for). It now explains the column `dimer_reads` of `*-trimstats.csv` (paired-end: every pair with an insert under 15 nt; single-end: the adapter dimers) and the field `reads_annotated` of `metrics/<sample>.log` (it includes the unmapped reads), both kept under their old names.
+
 ## 0.4.0 – 2026-11-09
 
 Results change through the ncRNA split (see *Changed results*); with the default settings nothing else changes. Two experimental controls are new: another order of the references (`--tiers`) and several alignment passes (`--passes`). Several settings and one output file are gone (see *Removed*). Runs started with 0.3.x cannot be resumed with 0.4.0; start them again in an empty folder.

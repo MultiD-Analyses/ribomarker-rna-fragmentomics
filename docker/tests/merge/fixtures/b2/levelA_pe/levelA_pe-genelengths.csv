@@ -1,0 +1,9 @@
+gene,length_nt,rna_class,hgnc_id,hgnc_symbol,mirbase_name
+BTG3,1981,protein_coding,,,
+ETS2,4142,protein_coding,,,
+H19,1322,lncRNA,,,
+MRPL39,2234,protein_coding,,,
+MT-TL1,75,Mt_tRNA,,,
+RN7SL1,299,misc_RNA,,,
+SNHG1,4056,lncRNA,,,
+SNORD22,126,snoRNA,,,

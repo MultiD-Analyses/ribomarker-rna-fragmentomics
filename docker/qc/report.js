@@ -1,10 +1,117 @@
 /* Settings above the plots of the technical QC report (qcReport.py inlines this file into the report).
-   Martin 2026-10-26: settings (Reads / Percentage, Linear / Log scale, % of natural reads / % within class)
+   The settings (Reads / Percentage, Linear / Log scale, % of natural reads / % within class)
    are shown the same way everywhere, on a line of their own above the plot's other buttons, and look different
    from them. MultiQC's own toggles (percentage, log scale) are hidden and driven by these buttons; plots with a
    mode setting (a div.rm-modes in their description) have their datasets as mode x choice, and MultiQC's dataset
-   buttons are replaced by one row of choices. Tables in a div.rm-after-plot are moved below their plot. */
+   buttons are replaced by one row of choices. Tables in a div.rm-after-plot are moved below their plot.
+   Release 0.4.1: the plots of the section Groups (div.rm-modes.rm-by-column) have one mode per groupable column;
+   the mode is chosen by "Colour samples by", not by a setting of their own.
+   Release 0.4.1: the report's two views (Groups, Per sample), opened by buttons below General
+   Statistics; a small table as the hover of the Groups plots; a band from Q1 to Q3 in the Groups read-length plot. */
 (function () {
+  var columnPlots = [];                         // the Groups plots: {modes, set(mode index)}
+
+  // ---- Views. Read while the page is still being parsed (this script is in the guide, above the sections), so that
+  // the views' sections are hidden before MultiQC draws the visible plots; MultiQC then leaves them undrawn, and they
+  // are drawn when their view is opened.
+  var views = {};                               // name -> [element ids]
+  var viewsAfter = '';
+  var viewsConfig = document.getElementById('rm-views-config');
+  var canDraw = typeof window.renderPlot === 'function' && typeof window.Plotly === 'object';
+  if (viewsConfig) {
+    views = JSON.parse(viewsConfig.dataset.views);
+    viewsAfter = viewsConfig.dataset.after;
+    var css = '';
+    Object.keys(views).forEach(function (name) {
+      css += 'body:not(.rm-open-' + name + ') #rm-view-' + name + ' { display: none; }\n';
+      views[name].forEach(function (id) { css += 'body:not(.rm-open-' + name + ') #' + id + ' { display: none; }\n'; });
+    });
+    var style = document.createElement('style');
+    style.textContent = css;
+    document.head.appendChild(style);
+    if (!canDraw) {                             // not MultiQC 1.35's scripts: every view open, no buttons
+      Object.keys(views).forEach(function (name) { document.body.classList.add('rm-open-' + name); });
+    }
+  }
+
+  function drawPlots(name) {                    // as MultiQC does at load for the visible plots
+    var container = document.getElementById('rm-view-' + name);
+    if (!container || !window.mqc_plots) { return; }   // not yet: MultiQC then draws them itself, as they are visible
+    container.querySelectorAll('.hc-plot').forEach(function (div) {
+      var plot = window.mqc_plots[div.id];
+      if (!plot) { return; }
+      if (div.classList.contains('not_loaded')) {
+        if (plot.deferRender) {                 // many samples: MultiQC's "Show plot" button
+          div.classList.remove('not_loaded');
+          div.innerHTML = '<button class="btn btn-outline-secondary btn-lg render_plot">Show plot</button>';
+        } else {
+          window.renderPlot(div.id);
+        }
+      } else if (plot.rendered) {
+        window.Plotly.Plots.resize(div);        // drawn while hidden (or the window changed): fit its width
+      }
+    });
+  }
+
+  function openView(name, open) {               // one view at a time: opening one closes the other
+    if (open) {
+      Object.keys(views).forEach(function (other) { if (other !== name) { openView(other, false); } });
+    }
+    document.body.classList.toggle('rm-open-' + name, open);
+    document.querySelectorAll('.rm-view-button[data-view="' + name + '"]').forEach(function (b) {
+      b.classList.toggle('active', open);
+      b.setAttribute('aria-expanded', open ? 'true' : 'false');
+    });
+    if (open) { drawPlots(name); }
+  }
+
+  var GROUPS_TEXT = 'mqc-section-wrapper-ribomarker_groups';   // the section Groups (its text, reasons, fold-out)
+  var VIEW_TEXT = {groups: ['Groups', 'summaries per group of samples, for the column of Colour samples by'],
+                   samples: ['Per sample', 'every sample in every plot, and the cutadapt and fastp sections']};
+
+  function makeViews() {
+    var after = document.getElementById(viewsAfter);
+    if (!viewsConfig || !canDraw || !after) { return; }
+    var bar = document.createElement('div');
+    bar.id = 'rm-view-bar';
+    var anchor = bar;
+    after.parentNode.insertBefore(bar, after.nextSibling);
+    Object.keys(views).forEach(function (name) {
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'btn rm-view-button';
+      b.dataset.view = name;
+      b.setAttribute('aria-expanded', 'false');
+      b.innerHTML = '<span class="rm-view-arrow"></span><b></b><small></small>';
+      b.querySelector('b').textContent = VIEW_TEXT[name][0];
+      b.querySelector('small').textContent = VIEW_TEXT[name][1];
+      b.addEventListener('click', function () { openView(name, !document.body.classList.contains('rm-open-' + name)); });
+      bar.appendChild(b);
+      var container = document.createElement('div');   // the view's sections, in order, below the buttons
+      container.id = 'rm-view-' + name;
+      container.className = 'rm-view';
+      var head = document.createElement('div');
+      head.className = 'rm-view-head';
+      head.textContent = VIEW_TEXT[name][0];
+      container.appendChild(head);
+      views[name].forEach(function (id) {
+        var el = document.getElementById(id);
+        if (el) { container.appendChild(el); }
+      });
+      anchor.parentNode.insertBefore(container, anchor.nextSibling);
+      anchor = container;
+    });
+    // A click on a link to a section of a closed view (the menu on the left) opens the view first, before the
+    // browser or MultiQC scrolls to the section
+    document.addEventListener('click', function (e) {
+      var link = e.target.closest && e.target.closest('a[href^="#"]');
+      if (!link) { return; }
+      var target = document.getElementById(decodeURIComponent(link.getAttribute('href').slice(1)));
+      var view = target && target.closest('.rm-view');
+      if (view) { openView(view.id.replace('rm-view-', ''), true); }
+    }, true);
+  }
+  document.addEventListener('DOMContentLoaded', makeViews);
   function settingsLine(container) {
     var line = container.querySelector(':scope > .rm-settings-line');
     if (!line) {
@@ -84,16 +191,27 @@
       }
       var choices = native.slice(0, n).map(function (b) { return b.textContent; });
       group.style.display = 'none';
-      container.insertBefore(buttonRow('rm-choice-group', choices, state.choice, function (i) { state.choice = i; show(); }),
-                             group);
+      if (n > 1) {
+        container.insertBefore(buttonRow('rm-choice-group', choices, state.choice, function (i) { state.choice = i; show(); }),
+                               group);
+      }
+      if (cfg.classList.contains('rm-by-column')) {   // Groups: the column comes from "Colour samples by"
+        columnPlots.push({modes: modes, set: function (i) { state.mode = i; show(); }});
+        return;
+      }
       setting(container, cfg.dataset.label || 'Values', modes, state.mode, function (i) { state.mode = i; show(); });
     });
   });
 
-  // Colour samples by a sample-sheet column (Martin 2026-10-26): the chosen column's values become MultiQC
+  // Colour samples by a sample-sheet column: the chosen column's values become MultiQC
   // highlight patterns, which colour the samples in every plot and table; plots whose series are the samples
   // (series_plots) get the colours directly. Waits until MultiQC has made its plots and toolbox.
   function escapeRegex(text) { return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }
+
+  // the series of one group in the Groups plots: "<column>: <value>", lines with " median", " Q1", " Q3"
+  function groupFilter(column, value, colour) {
+    return window.make_colorsamples_filter('^' + escapeRegex(column + ': ' + value) + '( median| Q1| Q3)?$', colour);
+  }
 
   // MultiQC's bar plots take a category colour as "r,g,b" (bar.js wraps it in rgb()); a hex colour there is invalid
   function rgbList(hex) {
@@ -139,8 +257,18 @@
     var filters = $('#mqc_col_filters').empty();
     groups.forEach(function (g) {
       var names = info.samples.filter(function (s, i) { return info.columns[column][i] === g; }).map(escapeRegex);
-      filters.append(window.make_colorsamples_filter('^(' + names.join('|') + ')$', colourOf[info.samples[info.columns[column].indexOf(g)]]));
+      var colour = colourOf[info.samples[info.columns[column].indexOf(g)]];
+      filters.append(window.make_colorsamples_filter('^(' + names.join('|') + ')$', colour));
+      // the group's series in the Groups plots: "<column>: <value>", lines with " median", " Q1", " Q3"
+      filters.append(groupFilter(column, g, colour));
     });
+    var shown = showGroups(column);
+    if (shown && shown !== column) {            // (none), or a column that cannot group: the samples stay uncoloured,
+      var shownValues = info.columns[shown];    // but the Groups plots keep their groups' colours (palette order)
+      shownValues.filter(function (v, i) { return shownValues.indexOf(v) === i; }).forEach(function (g, i) {
+        filters.append(groupFilter(shown, g, (chosen[shown] || {})[g] || info.palette[i % info.palette.length]));
+      });
+    }
     $('#mqc_cols .mqc_regex_mode input').prop('checked', true);
     info.series_plots.forEach(function (anchor) {
       var plot = window.mqc_plots[anchor];
@@ -155,6 +283,163 @@
     window.apply_mqc_highlights();               // re-renders every plot and table
   }
 
+  // The section Groups: the chosen column's line and datasets; with (none) or a column that cannot group, the
+  // first column that can, and a line that says so. The plots are never hidden (MultiQC draws only visible plots).
+  function showGroups(column) {
+    var box = document.querySelector('div.rm-groups');
+    if (!box) { return; }
+    var cfg = decode(box.dataset.config);
+    if (!cfg.columns.length) { return ''; }
+    // a chosen column that cannot group: the reason, and no group plots (no fallback to another
+    // column); (none): the first column that can group
+    var cannot = !!column && cfg.columns.indexOf(column) < 0;
+    var shown = cannot ? '' : (column || cfg.first);
+    box.textContent = cannot
+      ? column + ' cannot group the samples (' + (cfg.reasons[column] || 'more than 8 values') + '); select a different grouping.'
+      : column ? '' : 'Grouped by ' + shown + '; choose a column in \u201cColour samples by\u201d to colour the samples and group by it.';
+    document.querySelectorAll('div.rm-group-info').forEach(function (div) {
+      div.style.display = div.dataset.column === shown ? '' : 'none';
+    });
+    (views.groups || []).forEach(function (id) {   // the group plots' sections: all of the view but the section Groups
+      var el = document.getElementById(id);
+      if (el && id !== GROUPS_TEXT) { el.style.display = cannot ? 'none' : ''; }
+    });
+    if (cannot) { return ''; }
+    columnPlots.forEach(function (plot) { plot.set(plot.modes.indexOf(shown)); });
+    if (document.body.classList.contains('rm-open-groups')) { drawPlots('groups'); }   // shown again: fit their width
+    return shown;
+  }
+
+  function decode(base64) {                     // base64 of UTF-8 JSON (qcReport.py)
+    var bytes = Uint8Array.from(atob(base64), function (c) { return c.charCodeAt(0); });
+    return JSON.parse(new TextDecoder('utf-8').decode(bytes));
+  }
+
+  // ---- The Groups plots' hover: a small table instead of Plotly's labels, with the numbers qcReport.py computed
+  // (div.rm-hover: kind box, {units, numbers: per dataset {box: [n, median, q1, q3, min, max]}}; kind lines,
+  // {numbers: per dataset {group: {n, x: [lengths], q: [[median, q1, q3] per length]}}}). MultiQC 1.35 draws a plot
+  // with plot.buildTraces(); it is wrapped to turn Plotly's labels off (Plotly still sends the hover events) and, in
+  // the read-length plot, to fill the band from Q1 to Q3. Without buildTraces, Plotly's own hover stays.
+  var tip = null;
+
+  function showTip(event, html) {
+    if (!tip) {
+      tip = document.createElement('div');
+      tip.id = 'rm-tip';
+      document.body.appendChild(tip);
+    }
+    tip.innerHTML = html;
+    tip.style.display = 'block';
+    var x = event.clientX + 16, y = event.clientY + 12;
+    var w = tip.offsetWidth, h = tip.offsetHeight;
+    if (x + w > window.innerWidth - 8) { x = event.clientX - w - 16; }
+    if (y + h > window.innerHeight - 8) { y = Math.max(8, window.innerHeight - h - 8); }
+    tip.style.left = x + 'px';
+    tip.style.top = y + 'px';
+  }
+
+  function hideTip() { if (tip) { tip.style.display = 'none'; } }
+
+  function escapeHtml(text) {
+    return String(text).replace(/[&<>"]/g, function (c) { return {'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]; });
+  }
+
+  function format(value, unit) {
+    if (unit === '%') { return value.toFixed(value < 10 ? 2 : 1) + ' %'; }
+    if (unit === 'reads' || unit === 'features') { return Math.round(value).toLocaleString('en-US'); }
+    return value.toFixed(2) + (unit === 'nt' ? ' nt' : '');
+  }
+
+  function square(colour) { return '<span style="color:' + escapeHtml(colour || '#888') + '">&#9632;</span> '; }
+
+  function rgba(colour, alpha) {               // '#rrggbb' or 'rgb(r, g, b)' (MultiQC's form) with an opacity
+    var hex = /^#([0-9a-f]{6})$/i.exec(colour || '');
+    var rgb = /^rgba?\((\d+),\s*(\d+),\s*(\d+)/i.exec(colour || '');
+    var parts = hex ? rgbList('#' + hex[1]) : rgb ? [rgb[1], rgb[2], rgb[3]].join(',') : '128,128,128';
+    return 'rgba(' + parts + ',' + alpha + ')';
+  }
+
+  function band(traces) {                       // series "<group> median", "<group> Q1", "<group> Q3", in this order
+    traces.forEach(function (trace, i) {
+      var match = / (median|Q1|Q3)$/.exec(trace.name || '');
+      if (!match) { return; }
+      var group = trace.name.slice(0, -match[0].length);
+      trace.legendgroup = group;
+      if (match[1] === 'median') { trace.name = group; return; }
+      var q1 = match[1] === 'Q3' ? traces[i - 1] : traces[i + 1];
+      var paired = q1 && (q1.name === group + (match[1] === 'Q3' ? ' Q1' : ' Q3') || q1.legendgroup === group);
+      if (!paired) { return; }                  // not in the expected order: keep the dashed line
+      trace.showlegend = false;
+      trace.line = Object.assign({}, trace.line, {width: 0, dash: 'solid'});
+      if (match[1] === 'Q3') {
+        trace.fill = 'tonexty';
+        trace.fillcolor = rgba(trace.line.color, 0.2);
+      }
+    });
+  }
+
+  function boxTable(numbers, unit, name, colour) {
+    if (!numbers) { return ''; }
+    var rows = [['n', numbers[0]], ['median', format(numbers[1], unit)],
+                ['IQR (Q1\u2013Q3)', format(numbers[2], unit) + ' \u2013 ' + format(numbers[3], unit)],
+                ['range (min\u2013max)', format(numbers[4], unit) + ' \u2013 ' + format(numbers[5], unit)]];
+    return '<div class="rm-tip-head">' + square(colour) + escapeHtml(name) + '</div><table>'
+      + rows.map(function (r) { return '<tr><td>' + r[0] + '</td><td>' + r[1] + '</td></tr>'; }).join('') + '</table>';
+  }
+
+  function lengthTable(numbers, x, colourOf) {
+    var rows = Object.keys(numbers).map(function (group) {
+      var at = numbers[group].x.indexOf(x);
+      if (at < 0) { return ''; }
+      var q = numbers[group].q[at];
+      return '<tr><td>' + square(colourOf(group)) + escapeHtml(group) + ' (n = ' + numbers[group].n + ')</td><td>'
+        + format(q[0], '%') + '</td><td>' + format(q[1], '%') + ' \u2013 ' + format(q[2], '%') + '</td></tr>';
+    }).join('');
+    return '<div class="rm-tip-head">' + escapeHtml(x) + ' nt</div><table><tr><th></th><th>median</th>'
+      + '<th>IQR (Q1\u2013Q3)</th></tr>' + rows + '</table>';
+  }
+
+  function listen(div, plot, kind, cfg) {
+    if (div.rmListening || typeof div.on !== 'function') { return; }
+    div.rmListening = true;
+    div.on('plotly_hover', function (data) {
+      var point = data.points && data.points[0];
+      var numbers = cfg.numbers[plot.activeDatasetIdx];
+      if (!point || !numbers) { return; }
+      if (kind === 'box') {
+        var name = point.data.name;
+        showTip(data.event, boxTable(numbers[name], cfg.units[plot.activeDatasetIdx], name,
+                                     (point.data.marker || {}).color));
+      } else {
+        showTip(data.event, lengthTable(numbers, point.x, function (group) {
+          var trace = (div.data || []).filter(function (t) { return t.legendgroup === group && t.showlegend !== false; })[0];
+          return trace && trace.line ? trace.line.color : '';
+        }));
+      }
+    });
+    div.on('plotly_unhover', hideTip);
+    div.addEventListener('mouseleave', hideTip);
+  }
+
+  function initHovers() {
+    document.querySelectorAll('div.rm-hover').forEach(function (box) {
+      var anchor = box.dataset.anchor, kind = box.dataset.kind;
+      var plot = window.mqc_plots[anchor];
+      if (!plot || typeof plot.buildTraces !== 'function' || plot.rmWrapped) { return; }
+      var cfg = decode(box.dataset.config);
+      var build = plot.buildTraces;
+      plot.rmWrapped = true;
+      plot.buildTraces = function () {
+        var traces = build.call(plot);
+        traces.forEach(function (trace) { trace.hoverinfo = 'none'; delete trace.hovertemplate; });   // a template wins over hoverinfo
+        if (kind === 'lines') { band(traces); }
+        setTimeout(function () { listen(document.getElementById(anchor), plot, kind, cfg); }, 0);
+        return traces;
+      };
+      if (plot.rendered) { window.renderPlot(anchor); }
+    });
+  }
+
   function initColourSelector(tries) {
     var box = document.querySelector('div.rm-colour-by');
     if (!box) { return; }
@@ -167,8 +452,8 @@
       }
       return;
     }
-    var bytes = Uint8Array.from(atob(box.dataset.config), function (c) { return c.charCodeAt(0); });
-    var info = JSON.parse(new TextDecoder('utf-8').decode(bytes));
+    initHovers();
+    var info = decode(box.dataset.config);
     var label = document.createElement('label');
     label.className = 'rm-setting-label';
     label.textContent = 'Colour samples by:';

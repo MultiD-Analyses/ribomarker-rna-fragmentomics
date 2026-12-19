@@ -1,0 +1,117 @@
+{
+ "schema_version": "2.0",
+ "run_id": "levelA_pe",
+ "mode": "pe",
+ "pipeline_version": "0.4.1.dev0",
+ "provenance": {
+  "prov.samples": [
+   [
+    "S3",
+    "RiboMarker",
+    "S3_R1_001.fastq.gz",
+    "S3_R2_001.fastq.gz"
+   ],
+   [
+    "S4",
+    "RiboMarker",
+    "S4_R1_001.fastq.gz",
+    "S4_R2_001.fastq.gz"
+   ]
+  ],
+  "prov.class_tables": {
+   "rna_classes": {
+    "file": "human.rna_classes.tsv",
+    "sha256": "be4d95b39f94fe09a4be25b43fb5c9a093509b5abe717d71b91fd254cadb49b9",
+    "replaced": false
+   },
+   "tiers": {
+    "file": "human.dbpaths.csv",
+    "sha256": "6f96661132e96a37e5dd44184bd3795ff0ae571f55e92d9a2bcc137e5c6c4335",
+    "replaced": false
+   },
+   "gene_symbols": {
+    "file": "human.gene_symbols.tsv",
+    "sha256": "b29af132b91ec852274741723d8c7b1c8eb419d590792ef66a1f7b00bf5b81fa",
+    "replaced": false,
+    "applied": false
+   }
+  },
+  "prov.pipeline_version": {
+   "version": "0.4.1.dev0",
+   "code_fingerprint": "a5bbc7fffe59bb4c4a3b0020343e8d9e10759b99bb8835c0fef69b98cee091f8",
+   "git_commit": "e99f5935d3b16c52b7c7f6e3461923198e6fca9c"
+  },
+  "prov.config": {
+   "remove_multimap": true,
+   "remove_antisense": true,
+   "keep_classes": "all",
+   "qc_report": true,
+   "count_ribospike": true,
+   "multimap": 100,
+   "input_dir": "A_pe_b2",
+   "dbdir": "assets_a",
+   "output_prefix": "levelA_pe",
+   "samples": "samples.csv",
+   "species": "human",
+   "threads": 8,
+   "paired_end": true,
+   "report_title": "levelA_pe",
+   "rna_classes": "human.rna_classes.tsv",
+   "tiers": "human.dbpaths.csv",
+   "gene_symbols": "human.gene_symbols.tsv"
+  },
+  "prov.tool_versions": {
+   "cutadapt": "5.2",
+   "fastp": "1.3.3",
+   "bowtie": "1.0.0",
+   "bowtie2": "2.5.5",
+   "samtools": "1.23.1"
+  },
+  "prov.library_parameters": {
+   "cutadapt trim": "-O 1 -j 8 -u 1 -m 15 -Z -a TGGAATTCTCGGGTGCCAAGG -A TGATCGTCGGACT --json <file> -o <file> -p <file> <file> <file>",
+   "cutadapt dimer": "-O 1 -j 8 -u 1 -m 1 -Z -a TGGAATTCTCGGGTGCCAAGG -A TGATCGTCGGACT --json <file> -o <file> -p <file> <file> <file>"
+  },
+  "prov.sample_sheet": {
+   "file": "sample_sheet.csv",
+   "columns": [
+    "sample",
+    "fastq_file",
+    "fastq_file2"
+   ],
+   "rows": [
+    [
+     "S3",
+     "S3_R1_001.fastq.gz",
+     "S3_R2_001.fastq.gz"
+    ],
+    [
+     "S4",
+     "S4_R1_001.fastq.gz",
+     "S4_R2_001.fastq.gz"
+    ]
+   ],
+   "report_group": null
+  },
+  "prov.reference_species_check": {
+   "status": "equal",
+   "detail": "reference BED of species 'human'"
+  },
+  "prov.reference_build": {
+   "build": "test-fixture",
+   "species": "human",
+   "note": "stand-in: the level A mini references have no MANIFEST"
+  }
+ },
+ "warnings": [
+  {
+   "sample": null,
+   "source": "human.gene_symbols.tsv",
+   "message": "built for another references BED than human.bed; the gene-symbol columns are empty"
+  },
+  {
+   "sample": null,
+   "source": "<dbdir>/MANIFEST_human.json",
+   "message": "FileNotFoundError: [Errno 2] No such file or directory: 'MANIFEST_human.json'"
+  }
+ ]
+}

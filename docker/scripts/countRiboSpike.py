@@ -62,7 +62,7 @@ class CountRiboSpike(object):
         if os.path.exists(f'{self.args.bampath}/{sample}.bam'):
             bam_file = f'{self.args.bampath}/{sample}.bam'
             ## Open the bam file
-            bam = pysam.AlignmentFile(bam_file, 'rb')
+            bam = pysam.AlignmentFile(bam_file, 'rb', check_sq=False)   # an empty sample's BAM has no @SQ lines (release 0.4.1)
         else:
             print(f'{self.args.bampath}/{sample}.bam does not exist. Skipping...')
             return

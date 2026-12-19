@@ -1,0 +1,14 @@
+bowtie,univec/univec_bt1,T
+ribospikebt2,ribospike/ribospike,T
+bowtie,rrna/human-rrna_bt1,T
+bowtie2,trna/human-trnas,T
+bowtie2,mirna/human-mirna,T
+bowtie2,mirna/human-star,T
+bowtie2,mirna/human-pre,T
+bowtie2,pirna/human-pirna,T
+bowtie2,gtf/human-ncrna_mt,T
+bowtie2,gtf/human-ncrna_snsno,T
+bowtie2,gtf/human-ncrna_other,T
+bowtie2,gtf/human-ncrna_lnc,T
+bowtie2,gtf/human-cdna,T
+bowtie2,genome/human-genome,T

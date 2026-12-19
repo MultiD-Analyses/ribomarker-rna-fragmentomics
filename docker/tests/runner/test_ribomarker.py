@@ -146,3 +146,32 @@ def test_both_starters_use_the_same_image():
     ps1 = (REPO / 'ribomarker_windows.ps1').read_text()
     assert f"else {{ '{IMAGE}' }}" in ps1
     assert re.fullmatch(r'[a-z0-9._-]+/[a-z0-9._-]+:\d+\.\d+\.\d+', IMAGE)    # Docker Hub: NAMESPACE/NAME:X.Y.Z
+
+
+# ----------------------------------------------------------------------------- report (release 0.4.1)
+def test_report_mounts_the_run_writable_and_the_sheet_read_only(tmp_path, docker):
+    (tmp_path / 'results' / 'myrun').mkdir(parents=True)
+    (tmp_path / 'meta').mkdir()
+    (tmp_path / 'meta' / 'metadata.csv').write_text('sample,group\nA,x\n')
+    code, lines, _ = ribomarker(docker, 'report', 'results/myrun', '--sheet', 'meta/metadata.csv',
+                                '--report-group', 'group', cwd=tmp_path)
+    assert code == 0
+    assert lines[:6] == ['run', '--rm', '--init', '--network', 'none', '--user']
+    assert mounts(lines) == [f'{tmp_path}/results/myrun:/data/run',
+                             f'{tmp_path}/meta/metadata.csv:/data/metadata/metadata.csv:ro']
+    i = lines.index(IMAGE)
+    assert lines[i:] == [IMAGE, 'report', '/data/run', '--sheet', '/data/metadata/metadata.csv',
+                         '--report-group', 'group']
+
+
+@pytest.mark.parametrize('args, words', [
+    (['report', 'nowhere', '--sheet', 'meta.csv'], 'run folder not found: nowhere'),
+    (['report', 'run'], 'usage: ribomarker report RUN --sheet FILE'),
+    (['report', 'run', '--sheet', 'missing.csv'], 'sheet not found: missing.csv'),
+    (['report', 'run', '--sheet', 'meta.csv', '--threads', '4'], 'unknown option --threads of report'),
+])
+def test_report_refuses_what_it_cannot_use(tmp_path, docker, args, words):
+    (tmp_path / 'run').mkdir()
+    (tmp_path / 'meta.csv').write_text('sample\nA\n')
+    code, _, err = ribomarker(docker, *args, cwd=tmp_path)
+    assert code == 2 and words in err

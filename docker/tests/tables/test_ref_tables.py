@@ -38,7 +38,7 @@ def old_rank(label):
     return OLD_HIERARCHY.get(label, 10)
 
 
-# 0.3.0 (report, RealSeq review #8, #9): mRNA is shown as protein_coding, and the genome group is split in two
+# 0.3.0 (report): mRNA is shown as protein_coding, and the genome group is split in two
 S4_GROUPS = {'mRNA': 'protein_coding', 'genome, precursors, introns': 'genome: pre-mRNA, pre-tRNA'}
 
 

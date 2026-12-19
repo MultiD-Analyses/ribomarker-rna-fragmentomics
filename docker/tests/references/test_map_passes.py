@@ -1,6 +1,7 @@
 """The passes file and the schedule with passes (docker/scripts/mapSchedule.py; release 0.4.0). The expected
 schedules were written in the specification before the code.
 Run from the repository root: python -m pytest docker/tests/references"""
+import itertools
 import sys
 from pathlib import Path
 
@@ -94,6 +95,21 @@ def test_the_pass_test_file_gives_the_expected_27_cells(refs):
 def test_the_pass_test_printout_is_the_expected_one(refs):
     rows = resolve(refs, str(DEMO / 'test_passes.tsv'))[0]
     assert mapSchedule.render(rows, None, [], str(DEMO / 'test_passes.tsv')) == PASS_TEST_PRINTOUT
+
+
+def test_the_row_order_of_a_passes_file_has_no_meaning(refs, tmp_path):
+    """Release 0.4.1: the passes are given by the pass column, and other by its place in the pass,
+    not by the order of the rows; all 24 orders of the pass test file's rows give its schedule and printout."""
+    header, *lines = (DEMO / 'test_passes.tsv').read_text().splitlines(keepends=True)
+    expected = resolve(refs, str(DEMO / 'test_passes.tsv'))
+    printout = mapSchedule.render(expected[0], None, [], 'test_passes.tsv')
+    for i, order in enumerate(itertools.permutations(lines)):
+        path = tmp_path / str(i) / 'test_passes.tsv'
+        path.parent.mkdir()
+        path.write_text(header + ''.join(order))
+        rows, left_out, problems, warnings = resolve(refs, str(path))
+        assert (cells(rows), left_out, problems, warnings) == (cells(expected[0]), *expected[1:]), order
+        assert mapSchedule.render(rows, None, [], 'test_passes.tsv') == printout, order
 
 
 def test_order_and_tiers_tables_list_each_reference_once(refs, tmp_path):

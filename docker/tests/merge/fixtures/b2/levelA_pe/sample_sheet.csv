@@ -1,0 +1,3 @@
+sample,fastq_file,fastq_file2
+S3,S3_R1_001.fastq.gz,S3_R2_001.fastq.gz
+S4,S4_R1_001.fastq.gz,S4_R2_001.fastq.gz

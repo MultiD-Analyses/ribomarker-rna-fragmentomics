@@ -1,0 +1,14 @@
+remove_multimap: true
+remove_antisense: true
+keep_classes: all
+qc_report: true
+count_ribospike: true
+multimap: 100
+input_dir: /data/project/work/g2_in/A_pe_all/
+dbdir: /data/project/work/assets_a/
+output_prefix: levelA_pe
+samples: /data/project/results/g2/A_pe_all/levelA_pe/samples.csv
+species: human
+threads: 8
+paired_end: true
+report_title: levelA_pe

@@ -59,7 +59,7 @@ def step_coverage(in_bam, out_bedgraph, type_lookup, keep_classes):
     import pysam
     keep_all, keep = _keep_set(keep_classes)
     cov = collections.defaultdict(collections.Counter)     # feature -> {pos: depth}
-    bam = pysam.AlignmentFile(in_bam, "rb")
+    bam = pysam.AlignmentFile(in_bam, "rb", check_sq=False)   # an empty sample's BAM has no @SQ lines (release 0.4.1)
     for r in bam.fetch(until_eof=True):
         if r.is_unmapped or r.reference_end is None:
             continue

@@ -27,8 +27,11 @@ from pathlib import Path
 import yaml
 
 import mapSchedule
+import qcGroups
 import refTables
+import sampleValues
 from qcCollect import RBC_MIRNAS as RBC_MIRNA_NAMES      # (miR-451a, miR-23a-3p) as MirGeneDB names per species
+from qcCollect import sheet_table
 
 REPO = Path(__file__).resolve().parents[2]
 DICTIONARY_FILE = REPO / 'docker' / 'qc' / 'metrics.yaml'
@@ -53,7 +56,7 @@ SPIKE_OFFSETS = ['-2', '-1', '0', '1', '2']
 # Colours (reference palette of the dataviz method; each set checked with its validator for
 # colour-vision-deficiency and normal-vision separation of neighbouring stack segments).
 # One colour per RNA entity, the same in the tier plot and the composition plot.
-# The two genome groups (RealSeq review #9, 0.3.0): the genome tier holds the reads of pre-mRNA and pre-tRNA and
+# The two genome groups (0.3.0): the genome tier holds the reads of pre-mRNA and pre-tRNA and
 # the reads without an annotated feature.
 GENOME_PRE, GENOME_UNANNOTATED = 'genome: pre-mRNA, pre-tRNA', 'genome (unannotated)'
 ENTITY_COLOURS = {'spike-ins': '#eb6834', 'rRNA': '#2a78d6', 'tRNA': '#e34948', 'miRNA': '#4a3aa7',
@@ -87,14 +90,14 @@ TIER_GROUPS = [(r'univec', 'UniVec'), (r'spike', 'spike-ins'), (r'rrna', 'rRNA')
 # are not listed here follow them.
 GROUP_ORDER = ['UniVec', 'spike-ins', 'rRNA', 'tRNA', 'miRNA', 'piRNA', 'lncRNA and other ncRNA', 'protein_coding',
                GENOME_PRE, GENOME_UNANNOTATED]
-# Read-length plots: classes with a button of their own (RealSeq review #13, Martin 2026-10-26); the reads of
+# Read-length plots: classes with a button of their own; the reads of
 # every other natural class are pooled under "Other RNAs"; genome (unannotated) comes last (#14).
 OWN_LENGTH_BUTTON = {'rRNA', 'Mt_rRNA', 'tRNA', 'Mt_tRNA', 'miRNA', 'pre-miRNA', 'piRNA', 'snRNA', 'snoRNA', 'lncRNA',
                      'protein_coding', 'pre-mRNA', 'pre-tRNA'}
 
 
 def terms(lead, items, after=''):
-    """A description in the report's one structure (Martin 2026-10-26): a lead sentence, then one term per line
+    """A description in the report's one structure: a lead sentence, then one term per line
     (the words of the glossary in "How to read this report")."""
     return (f'<p>{lead}</p><ul class="rm-terms">' + ''.join(f'<li><b>{t}</b>: {text}</li>' for t, text in items)
             + '</ul>' + after)
@@ -206,7 +209,7 @@ def tier_groups(run, sample, tiers):
 
 def with_percentages(data, categories, title, ylab, tabs=None):
     """A bar plot with MultiQC's percentage switch, shown by report.js as the setting Values: Reads | Percentage
-    (RealSeq review #4; Martin 2026-10-26: the same control for every setting). data and categories: one dataset,
+    (the same control for every setting). data and categories: one dataset,
     or one per tab (tabs = their names). Percentages are of each sample's bar (MultiQC)."""
     plot = {'plot_type': 'bargraph', 'categories': categories, 'data': data,
             'pconfig': {'title': title, 'ylab': ylab, 'sort_samples': False, 'cpswitch': True,
@@ -228,6 +231,8 @@ class Run:
         self.metrics = {s: {r['id']: r for r in d['metrics']} for s, d in report['samples'].items()}
         self.distributions = {s: {r['id']: r for r in d['distributions']} for s, d in report['samples'].items()}
         self.classes = None             # the run's class table (main: run_classes); None: the code's default
+        # the sample sheet of the report: the run's (prov.sample_sheet), or qc/metadata.csv added by `report` (main)
+        self.sheet = report['provenance'].get('prov.sample_sheet')
         self.out = None                 # the run folder (main), for the tables shown in the report
         # placeholders such as {n} become named groups, so a concrete id can fill them in texts
         self.templates = [(re.compile('^' + re.sub(r'\\\{(\w+)\\\}', r'(?P<\1>[^.]+)', re.escape(e['id'])) + '$'), e)
@@ -318,7 +323,7 @@ def general_stats(run):
                            'suffix': '%' if is_percent else '', 'scale': 'Blues'}   # one neutral scale: no traffic-light colours
         if is_percent:
             headers[column].update({'min': 0, 'max': 100})
-    # A table section of its own (Martin 2026-10-26): MultiQC always places its General Statistics directly under
+    # A table section of its own: MultiQC always places its General Statistics directly under
     # the header, and the order is Samples, How to read this report, General Statistics (multiqc_config.yaml).
     return {**PARENT, 'id': 'ribomarker_general_stats', 'section_name': 'General Statistics',
             'description': '<p>Headline numbers per sample; hover over a column header for its definition.</p>'
@@ -451,7 +456,7 @@ def composition(run):
 
 
 def length_buttons(run):
-    """[(button name, [classes])] of the read-length plots (RealSeq review #11-#16): all natural classes; the
+    """[(button name, [classes])] of the read-length plots: all natural classes; the
     classes with a button of their own in the class table's display order (pre-miRNA follows miRNA); "Other RNAs"
     (every other natural class, listed in the description); genome (unannotated) last. Spike-ins and UniVec are
     not natural RNA and are left out; classes without reads have no button."""
@@ -675,7 +680,7 @@ DETECTION_TABS = [(0, '> 0 reads'), (5, '> 5 reads'), (10, '> 10 reads')]
 
 
 def counts_table(run):
-    """Detection and counts (RealSeq review #17, #18; Martin 2026-10-26: one section, 'features', the same
+    """Detection and counts (one section, 'features', the same
     thresholds in the plot and the table): detected features per RNA class and sample (plot), the per-sample table
     and the top lists below it, collapsed."""
     rows = []
@@ -769,21 +774,23 @@ def non_default(run):
 
 
 def status_line(run):
-    """One line at the top of the Samples section (Martin 2026-10-26): the checks and warnings at a glance; the
+    """One line at the top of the Samples section: the checks and warnings at a glance; the
     details are under General Statistics. A run with --tiers or --passes says so first."""
     report = run.report
     problems = sum(c['status'] in ('differs', 'not evaluable') for c in report.get('checks', []))
-    warnings = len(report['warnings'])
+    warnings = sum(not superseded(run, w) for w in report['warnings'])
+    replaced = len(report['warnings']) - warnings
     details = ' (details under General Statistics)' if problems or warnings else ''
     controls = non_default(run)
     flag = (f'<b>Non-default settings (experimental):</b> {html.escape(" and ".join(controls))}; the default '
             'settings are the validated ones (see Tiers and RNA classes). ') if controls else ''
     return (f'{flag}<b>Consistency checks:</b> {html.escape(check_summary(run))}{details if problems else ""}. '
-            f'<b>Warnings:</b> {warnings or "none"}{details if warnings else ""}.')
+            f'<b>Warnings:</b> {warnings or "none"}{details if warnings else ""}'
+            + (f' ({replaced} about the sample sheet, superseded by qc/metadata.csv)' if replaced else '') + '.')
 
 
 def status_note(run):
-    """Consistency checks and warnings in the General Statistics section (Martin 2026-10-26: instead of a Run
+    """Consistency checks and warnings in the General Statistics section (instead of a Run
     overview section): the summary line, then the checks that are not equal and the warnings, if any."""
     report = run.report
     problems = [c for c in report.get('checks', []) if c['status'] in ('differs', 'not evaluable')]
@@ -797,8 +804,32 @@ def status_note(run):
         parts.append('<p><b>Warnings</b> (missing or unreadable inputs; the affected metrics are omitted):</p>'
                      + html_table(['Sample', 'Source', 'Message'],
                                   [[html.escape(w['sample'] or 'run'), html.escape(w['source']),
-                                    html.escape(w['message'])] for w in warnings]))
+                                    html.escape(w['message'])
+                                    + (' <i>(superseded by qc/metadata.csv)</i>' if superseded(run, w) else '')]
+                                   for w in warnings]))
     return ''.join(parts)
+
+
+def superseded(run, warning):
+    """True for a warning about the run's sample sheet when the report takes its sheet from qc/metadata.csv
+    (the command report): samples missing from the sheet, or report_group not a column of it."""
+    if not getattr(run, 'metadata', None):
+        return False
+    original = (run.report['provenance'].get('prov.sample_sheet') or {}).get('file', 'sample_sheet.csv')
+    return warning.get('sample') is None and warning.get('source') in (original, 'sample_sheet.csv',
+                                                                         'config: report_group')
+
+
+def metadata_sheet(qc_dir):
+    """The sheet of qc/metadata.csv (written by the command report) in the form of prov.sample_sheet, with the
+    report_group of qc/metadata.json; None without it."""
+    path = Path(qc_dir) / 'metadata.csv'
+    if not path.exists():
+        return None
+    header, rows = sheet_table(path)
+    info = json.loads((Path(qc_dir) / 'metadata.json').read_text()) if (Path(qc_dir) / 'metadata.json').exists() else {}
+    return {'file': 'metadata.csv', 'columns': header, 'rows': [row + [''] * (len(header) - len(row)) for row in rows],
+            'report_group': info.get('report_group')}
 
 
 def checks_table(report, checks):
@@ -870,8 +901,29 @@ def software_versions(run):
 
 
 
+# The report's two views: report.js hides these elements until their view's button is
+# clicked. Everything not listed stays always shown (Samples, the guide and General Statistics at the top; Tiers and
+# RNA classes, Provenance and Software versions at the bottom; any MultiQC module added later).
+VIEWS = {
+    'groups': ['mqc-section-wrapper-' + s for s in (
+        'ribomarker_groups', 'ribomarker_groups_read_fate', 'ribomarker_groups_classes', 'ribomarker_groups_library',
+        'ribomarker_groups_lengths', 'ribomarker_groups_composition', 'ribomarker_groups_spikes')],
+    'samples': ['mqc-section-wrapper-' + s for s in (
+        'ribomarker_read_fate', 'ribomarker_tiers', 'ribomarker_composition', 'ribomarker_multimapping',
+        'ribomarker_lengths', 'ribomarker_spike_table', 'ribomarker_spike_offsets', 'ribomarker_spike_recovery',
+        'ribomarker_counts')] + ['mqc-module-section-fastp', 'mqc-module-section-cutadapt'],
+}
+VIEWS_AFTER = 'mqc-section-wrapper-ribomarker_general_stats'      # the buttons go below this section
+
+
+def views_config():
+    """The views for report.js, read by it before the sections below the guide are in the page."""
+    return (f'<div id="rm-views-config" data-after="{VIEWS_AFTER}" '
+            f'data-views="{html.escape(json.dumps(VIEWS), quote=True)}"></div>')
+
+
 def guide(run):
-    """How to read the report (RealSeq review #3)."""
+    """How to read the report."""
     items = [
         ('Settings', 'blue, rounded, on their own line above a plot: they change how the plot shows its numbers. '
                      '<i>Values</i>: Reads or Percentage (% of each sample\'s bar), or % of natural reads or % within '
@@ -882,23 +934,27 @@ def guide(run):
         ('Tables', '<i>Configure columns</i> above the General Statistics table and the sample table chooses the '
                    'columns; a click on a column header sorts by it'),
         ('Line plots', 'hover over a line to see its sample; click a sample in the legend to hide or show it'),
+        ('Views', 'the buttons <i>Groups</i> and <i>Per sample</i> below General Statistics show the summaries per '
+                  'group of samples or the sections per sample, one at a time; a click on the shown one hides it. A '
+                  'click on a section in the menu on the left shows its view'),
     ]
     if colour_selector(run):
         items.append(('Colours', '<i>Colour samples by</i>, above the sample table, chooses the sample-sheet column '
                                  'whose values colour the samples in every plot and table: their names in the bar plots '
                                  'and tables, their lines in the line plots (at most 8 groups; the configuration key '
-                                 'report_group sets the first choice). A click on a colour in the key changes it. The toolbox\'s '
+                                 'report_group sets the first choice, else the first column that can group). A click on a colour in the key changes it. The toolbox\'s '
                                  'Highlight tab shows the colours'))
     return {**PARENT, 'id': 'ribomarker_guide', 'section_name': 'How to read this report',
             'description': 'Navigation and terms used in this report.', 'plot_type': 'html',
             'data': '<h4>Using the report</h4>' + terms('', items).replace('<p></p>', '')
                     + '<h4>Glossary</h4>' + terms('', GLOSSARY).replace('<p></p>', '')
+                    + views_config()
                     + '<script>' + (MULTIQC_CONFIG.parent / REPORT_JS).read_text(encoding='utf-8') + '</script>'}
 
 
 def samples_table(run):
-    """The user's sample sheet (RealSeq review #1); without one, the samples and their FASTQ files."""
-    sheet = run.report['provenance'].get('prov.sample_sheet')
+    """The user's sample sheet; without one, the samples and their FASTQ files."""
+    sheet = run.sheet
     if sheet:
         columns = [c for c in sheet['columns'] if c != 'sample']
         sample_col = sheet['columns'].index('sample')
@@ -915,7 +971,8 @@ def samples_table(run):
     return {**PARENT, 'id': 'ribomarker_samples', 'section_name': 'Samples',
             'description': f'<p>{status_line(run)}</p>'
                            f'The samples of the run, from {source}, in its order. <i>Configure columns</i> chooses '
-                           'the columns shown (the FASTQ file names are hidden at first).' + colour_selector(run),
+                           'the columns shown (the FASTQ file names are hidden at first).' + colour_selector(run)
+                           + metadata_box(run),
             'plot_type': 'table', 'headers': headers,
             'pconfig': {'id': 'ribomarker_samples_table', 'title': 'RiboMarker: samples', 'col1_header': 'Sample',
                         'sort_rows': False, 'no_violin': True},
@@ -923,32 +980,34 @@ def samples_table(run):
 
 
 def colour_selector(run):
-    """The 'Colour samples by' selector above the sample table (Martin 2026-10-26): report.js fills it and
+    """The 'Colour samples by' selector above the sample table: report.js fills it and
     colours the samples by the chosen sample-sheet column in every plot and table through MultiQC's highlighting.
     Its data (samples, the values of every sheet column except the FASTQ files, the palette, the first choice =
-    report_group) travel base64-encoded, so that MultiQC's Markdown reading of descriptions cannot change them.
+    report_group, else the first column that can group, else none) travel base64-encoded, so that MultiQC's Markdown reading of descriptions cannot change them.
     Empty without a sample sheet."""
-    sheet = run.report['provenance'].get('prov.sample_sheet') or {}
+    sheet = run.sheet or {}
     columns = [c for c in sheet.get('columns', []) if c not in ('sample', 'fastq_file', 'fastq_file2')]
     if not columns:
         return ''
     by_sample = {row[sheet['columns'].index('sample')]: row for row in sheet['rows']}
     samples = [s for s in run.samples if s in by_sample]
     values = {c: [by_sample[s][sheet['columns'].index(c)] or '(empty)' for s in samples] for c in columns}
+    usable = groups_of(run)[1]   # without report_group: the first column that can group
+    first = report_group(run) or (usable[0].column if usable else '')
     data = {'samples': samples, 'columns': values, 'palette': SAMPLE_GROUP_COLOURS,
-            'first': report_group(run) or '', 'series_plots': ['ribomarker_counts_plot']}
+            'first': first, 'series_plots': ['ribomarker_counts_plot']}
     encoded = base64.b64encode(json.dumps(data).encode('utf-8')).decode('ascii')
     return f'<div class="rm-colour-by" data-config="{encoded}"></div>'
 
 
 def report_group(run):
     """The sample-sheet column that groups the samples (configuration key report_group), or None."""
-    return (run.report['provenance'].get('prov.sample_sheet') or {}).get('report_group')
+    return (run.sheet or {}).get('report_group')
 
 
 def sample_group_of(run):
     """{sample: group} by report_group, in sample order; {} without one."""
-    sheet = run.report['provenance'].get('prov.sample_sheet') or {}
+    sheet = run.sheet or {}
     group = sheet.get('report_group')
     if not group:
         return {}
@@ -1011,10 +1070,326 @@ def tables_section(run):
             'plot_type': 'html', 'data': ''.join(parts)}
 
 
+# ----------------------------------------------------------------------------- groups (release 0.4.1)
+# The section Groups: for every sheet column of 2 to 8 values, the main numbers per group of samples.
+# Each panel is one plot with one dataset per groupable column, in the column order; report.js shows the dataset of
+# the column chosen in "Colour samples by" (or of the first groupable column). Group series are named
+# "<column>: <value>" (lines: "... median", "... Q1", "... Q3"), so that report.js colours them by highlight patterns.
+
+# The three panels of box plots: (section id, name, lead, rows of qcGroups.ROWS)
+GROUP_PANELS = [
+    ('ribomarker_groups_read_fate', 'Groups: read fate', 'Trimming and mapping per group of samples.',
+     ['reads_in', 'adapter_dimers', 'short_inserts', 'reads_into_mapping', 'mapped', 'removed_by_policy', 'kept',
+      'spike_ins']),
+    ('ribomarker_groups_classes', 'Groups: RNA classes', 'Each RNA class\'s share of the kept reads, per group of '
+                                                          'samples.',
+     ['miRNA', 'tRNA', 'Mt_tRNA', 'rRNA', 'Mt_rRNA', 'piRNA', 'snoRNA', 'snRNA', 'lncRNA', 'protein_coding',
+      'genome_unannotated', 'other_classes']),
+    ('ribomarker_groups_library', 'Groups: library', 'Read length and the gene table per group of samples.',
+     ['median_read_length', 'library_size', 'library_size_non_rrna', 'mirna_detected', 'mir451a_mir23a']),
+]
+GROUP_BUTTONS = {'reads_in': 'Reads in', 'adapter_dimers': 'Adapter dimers', 'short_inserts': 'Inserts of 1-14 nt',
+                 'reads_into_mapping': 'Reads into mapping', 'mapped': 'Mapped', 'removed_by_policy': 'Removed by policy',
+                 'kept': 'Kept', 'spike_ins': 'Spike-ins', 'other_classes': 'other classes',
+                 'genome_unannotated': 'genome unannotated', 'median_read_length': 'Median read length',
+                 'library_size': 'Library size', 'library_size_non_rrna': 'Library size without rRNA',
+                 'mirna_detected': 'miRNAs detected', 'mir451a_mir23a': 'miR-451a / miR-23a-3p'}
+GROUP_ROWS = {name: (label, unit) for name, label, unit in qcGroups.ROWS}
+GROUP_PERCENT = {name for name, _, unit in qcGroups.ROWS if unit == 'fraction'}
+
+
+def group_name(column, value):
+    return f'{column}: {value}'
+
+
+def groups_of(run):
+    """(groupings, the groupable ones, {sample: sampleValues.values}) of the run; computed once (cached on run)."""
+    if getattr(run, 'group_cache', None) is None:
+        found = qcGroups.groupings(run.sheet or {}, run.samples)
+        usable = [g for g in found if g.eligible]
+        per_sample = {}
+        path = Path(run.out) / 'qc' / 'metrics_long.tsv' if getattr(run, 'out', None) else None
+        if usable and path and path.exists():
+            config = run.report['provenance'].get('prov.config') or {}
+            classes = run.classes or default_classes()
+            metrics = sampleValues.read_metrics(path)
+            per_sample = {s: sampleValues.values(
+                metrics.get(s, {}), run.mode == 'pe', bool(config.get('count_ribospike', True)),
+                bool(config.get('remove_multimap', True) and config.get('remove_antisense', True)),
+                lambda c: c.startswith('RiboSpike') or classes.group(c) == 'spike-ins') for s in run.samples}
+        run.group_cache = (found, usable if per_sample else [], per_sample)
+    return run.group_cache
+
+
+def group_colour(run, grouping, value):
+    """The colour report.js gives the value by default: the palette in the order of the column's values."""
+    values = list(dict.fromkeys(qcGroups.sheet_columns(run.sheet or {}, run.samples)[grouping.column]))
+    return SAMPLE_GROUP_COLOURS[values.index(value) % len(SAMPLE_GROUP_COLOURS)]
+
+
+def metadata_box(run):
+    """The fold-out "Add metadata after the run" (no script; the run folder's name only, no path)."""
+    name = html.escape(str(run.report.get('run_id', 'RUN')))
+    return ('<details class="rm-metadata"><summary>Add metadata after the run</summary>'
+            '<p>Write a sheet (CSV) with a column <code>sample</code>, one row for every sample of the run, and any '
+            'other columns, e.g. <code>sample,group,plate</code>. Then make the report again with it; no step of the '
+            'pipeline runs again, and the report before is kept in <code>qc/previous/</code>:</p>'
+            f'<pre>./ribomarker report /path/to/{name} --sheet /path/to/metadata.csv\n\n'
+            f'docker run --rm -v /path/to/{name}:/data/run -v /path/to/meta:/data/meta:ro IMAGE \\\n'
+            f'  report /data/run --sheet /data/meta/metadata.csv\n\n'
+            f'apptainer run --containall --bind /path/to/{name} --bind /path/to/meta:/path/to/meta:ro SIF \\\n'
+            f'  report /path/to/{name} --sheet /path/to/meta/metadata.csv</pre>'
+            '<p><code>--report-group COLUMN</code> chooses the column the report opens with. The user guide, '
+            '<i>The QC report</i>, explains it.</p></details>')
+
+
+def group_line(run, g):
+    """The line under the selector for one column: its groups with their colours and sizes, then its notes."""
+    groups = ' &middot; '.join(f'<span style="color:{group_colour(run, g, value)}">&#9632;</span> '
+                               f'{html.escape(value)} (n = {len(members)})' for value, members in g.groups.items())
+    notes = ''.join(f'<li>{html.escape(n)}</li>' for n in g.notes)
+    return (f'<div class="rm-group-info" data-column="{html.escape(g.column, quote=True)}">'
+            f'<b>{html.escape(g.column)}</b>: {groups}'
+            + (f'<ul class="rm-group-notes">{notes}</ul>' if notes else '') + '</div>')
+
+
+def groups_section(run):
+    found, usable, _ = groups_of(run)
+    config = {'columns': [g.column for g in usable], 'first': usable[0].column if usable else '',
+              'reasons': {g.column: g.reason for g in found if not g.eligible}}
+    encoded = base64.b64encode(json.dumps(config).encode('utf-8')).decode('ascii')
+    parts = [f'<div class="rm-groups" data-config="{encoded}"></div>'] + [group_line(run, g) for g in usable]
+    if found and not usable:
+        lead = 'No column of the sample sheet can group the samples: '
+    elif not found:
+        lead = 'The sample sheet has no column besides the sample and its FASTQ files: '
+    else:
+        lead = ''
+    reasons = ''.join(f'<li><b>{html.escape(g.column)}</b>: {html.escape(g.reason)}</li>' for g in found if not g.eligible)
+    if lead or reasons:
+        parts.append(f'<p>{lead}a column groups when it has 2 to 8 values (an empty cell counts as the value '
+                     f'(empty)) and at least 2 groups of 3 or more samples.</p>'
+                     + (f'<ul class="rm-group-reasons">{reasons}</ul>' if reasons else ''))
+    parts.append(metadata_box(run))
+    items = [('Column', 'the column chosen in <i>Colour samples by</i>; with (none), the first column that can group; '
+                        'a column that cannot group shows why, and no plots'),
+             ('Panels', 'box plots of the main numbers (read fate, RNA classes, library), read length, composition and '
+                        'spike-in recovery, per group; hover over a box for its numbers'),
+             ('Groups', 'a group of fewer than 3 samples is left out, and one of fewer than 10 is noted; a group with '
+                        'fewer than 3 values of a number has no box for it'),
+             ('Values', 'the cohort summary\'s, from qc/metrics_long.tsv; the numbers of the box plots (median, '
+                        'quartiles by the Hazen method, range) are in qc/group_summary.tsv. Hiding samples in the '
+                        'toolbox does not change them')]
+    return {**PARENT, 'id': 'ribomarker_groups', 'section_name': 'Groups',
+            'description': terms('The main numbers per group of samples, for a column of the sample sheet. '
+                                 'Descriptive: no tests. Groups by biology also differ technically, and the other '
+                                 'way round.', items),
+            'plot_type': 'html', 'data': ''.join(parts)}
+
+
+def hover_box(anchor, kind, config):
+    """The numbers report.js shows when the pointer is over a box (kind box) or a length (kind lines)."""
+    encoded = base64.b64encode(json.dumps(config, separators=(',', ':')).encode('utf-8')).decode('ascii')
+    return f'<div class="rm-hover" data-anchor="{anchor}" data-kind="{kind}" data-config="{encoded}"></div>'
+
+
+def group_modes(anchor, usable):
+    """The marker that lets report.js choose a plot's datasets by the chosen column (datasets: column x choice)."""
+    columns = html.escape(json.dumps([g.column for g in usable]), quote=True)
+    return f'<div class="rm-modes rm-by-column" data-anchor="{anchor}" data-modes="{columns}"></div>'
+
+
+def box_section(run, usable, choices, values_of, anchor, section_id, name, lead, ylab, scale_of, unit_of):
+    """A box plot per (column, choice); values_of(sample, choice) -> number or None, shown times scale_of(choice).
+    Groups with fewer than 3 values are left out of a box set; the hover numbers are qcGroups.cell's (as the TSV's)."""
+    datasets, labels, hovers, units = [], [], [], []
+    for g in usable:
+        for choice, label in choices:
+            boxes, numbers = {}, {}
+            scale = scale_of(choice)
+            for value, members in g.groups.items():
+                values = [v for v in (values_of(s, choice) for s in members) if v is not None]
+                if len(values) >= qcGroups.MIN_SAMPLES:
+                    c = qcGroups.cell(values)
+                    boxes[group_name(g.column, value)] = [scale * v for v in values]
+                    numbers[group_name(g.column, value)] = [c['n']] + [scale * c[k] for k in
+                                                                       ('median', 'q1', 'q3', 'min', 'max')]
+            datasets.append(boxes)
+            hovers.append(numbers)
+            units.append(unit_of(choice))
+            labels.append({'name': label, 'ylab': ylab(choice)})
+    if not any(datasets) or not all(datasets):
+        datasets = [d or {'(no group with 3 values)': [0]} for d in datasets]
+    return {**PARENT, 'id': section_id, 'section_name': name,
+            'description': terms(lead, [('Boxes', 'median, quartiles (Hazen method) and Plotly\'s whiskers at 1.5 x '
+                                                  'the interquartile range; a point per sample (not named)'),
+                                        ('Hover', 'over a box: the group\'s n, median, quartiles and range')])
+                           + group_modes(anchor, usable) + hover_box(anchor, 'box', {'units': units, 'numbers': hovers}),
+            'plot_type': 'box',
+            'pconfig': {'id': anchor, 'title': f'RiboMarker: {name[0].lower() + name[1:]}', 'sort_samples': False,
+                        'boxpoints': 'all', 'data_labels': labels},
+            'data': datasets}
+
+
+def groups_panel(run, section_id):
+    """One of GROUP_PANELS: a button per row of the panel that the run has."""
+    _, usable, per_sample = groups_of(run)
+    if not usable:
+        return None
+    _, name, lead, rows = next(p for p in GROUP_PANELS if p[0] == section_id)
+    rows = [r for r in rows if any(per_sample[s].get(r) is not None for s in per_sample)]
+    if not rows:
+        return None
+    percent = lambda r: GROUP_ROWS[r][1] == 'fraction'
+    sentence = lambda text: text if text.startswith('mi') else text[0].upper() + text[1:]
+    ylab = lambda r: sentence(GROUP_ROWS[r][0]) + ('' if percent(r) else f' ({GROUP_ROWS[r][1]})')
+    return box_section(run, usable, [(r, GROUP_BUTTONS.get(r, r)) for r in rows], lambda s, r: per_sample[s].get(r),
+                       section_id + '_plot', section_id, name, lead, ylab,
+                       lambda r: 100 if percent(r) else 1, lambda r: '%' if percent(r) else GROUP_ROWS[r][1])
+
+
+def groups_read_fate(run):
+    return groups_panel(run, 'ribomarker_groups_read_fate')
+
+
+def groups_classes(run):
+    return groups_panel(run, 'ribomarker_groups_classes')
+
+
+def groups_library(run):
+    return groups_panel(run, 'ribomarker_groups_library')
+
+
+def groups_spikes(run):
+    _, usable, _ = groups_of(run)
+    ids = run.ids(r'spike\.\d+\.reads')
+    if not usable or not ids:
+        return None
+    total = {s: sum(run.value(s, m) or 0 for m in ids) for s in run.samples}
+
+    def share(s, m):
+        return 100 * run.value(s, m) / total[s] if total[s] and run.value(s, m) is not None else None
+    return box_section(run, usable, [(m, m.split('.')[1] + ' nt') for m in ids], share,
+                       'ribomarker_groups_spike_plot', 'ribomarker_groups_spikes', 'Groups: spike-in recovery',
+                       'Full-length spike-in reads per designed length, as % of the sample\'s full-length spike-in '
+                       'reads (as in Spike-ins: recovery by length), per group; samples without them are left out.',
+                       lambda c: '% of full-length spike reads', lambda c: 1, lambda c: '%')
+
+
+def groups_lengths(run):
+    """Per group and length the median, Q1 and Q3 of the samples' within-class shares (% of the class's reads; a
+    length a sample lacks = 0 %); samples without reads of the class are left out."""
+    _, usable, _ = groups_of(run)
+    buttons = length_buttons(run)
+    if not usable or not buttons:
+        return None
+    datasets, labels, colours, dashes, hovers, longest = [], [], {}, {}, [], 15
+    for g in usable:
+        for button, members_of_button in buttons:
+            dataset, numbers = {}, {}
+            for value, members in g.groups.items():
+                profiles = []
+                for s in members:
+                    counts = length_counts(run, s, members_of_button)
+                    n = sum(counts.values())
+                    if n > 0:
+                        profiles.append({x: 100 * y / n for x, y in counts.items() if x >= 15})
+                if len(profiles) < qcGroups.MIN_SAMPLES:
+                    continue
+                xs = sorted({x for p in profiles for x in p})
+                stats = {x: qcGroups.quartiles([p.get(x, 0.0) for p in profiles]) for x in xs}
+                longest = max([longest] + [x for x in xs if stats[x][1] >= 0.1])
+                base = group_name(g.column, value)
+                numbers[base] = {'n': len(profiles), 'x': xs,
+                                 'q': [[round(v, 4) for v in (stats[x][1], stats[x][0], stats[x][2])] for x in xs]}
+                colour = group_colour(run, g, value)
+                for i, part in ((1, 'median'), (0, 'Q1'), (2, 'Q3')):
+                    dataset[f'{base} {part}'] = {x: stats[x][i] for x in xs}
+                    colours[f'{base} {part}'] = colour
+                    if part != 'median':
+                        dashes[f'{base} {part}'] = 'dash'
+            datasets.append(dataset or {'(no group with 3 samples)': {15: 0}})
+            hovers.append(numbers)
+            labels.append({'name': button, 'ylab': '% of the reads of the class', 'xlab': 'Read length (nt)'})
+    return {**PARENT, 'id': 'ribomarker_groups_lengths', 'section_name': 'Groups: read length',
+            'description': terms('Read length per RNA class and group: per length the median of the samples\' shares '
+                                 '(line) and the band from the first to the third quartile, as % of the reads of the '
+                                 'class.',
+                                 [('Medians', 'per length, not a distribution: they need not add up to 100 %'),
+                                  ('Samples', 'without reads of the class: left out of it'),
+                                  ('Hover', 'over a length: each group\'s median and quartiles')])
+                           + group_modes('ribomarker_groups_length_plot', usable)
+                           + hover_box('ribomarker_groups_length_plot', 'lines', {'numbers': hovers}),
+            'plot_type': 'linegraph',
+            'pconfig': {'id': 'ribomarker_groups_length_plot', 'title': 'RiboMarker: read length per group',
+                        'ylab': '% of the reads of the class', 'xlab': 'Read length (nt)', 'ymin': 0, 'xmin': 15,
+                        'xmax': longest + 5, 'smooth_points': None, 'data_labels': labels, 'colors': colours,
+                        'dash_styles': dashes, 'showlegend': True},
+            'data': datasets}
+
+
+def groups_composition(run):
+    """Per group the mean of the samples' shares of the composition groups, in the composition section's tabs (each
+    sample's shares over the groups left in the tab); samples without kept reads are left out."""
+    _, usable, _ = groups_of(run)
+    if not usable:
+        return None
+    biotypes = class_order([m.split('.')[2] for m in run.ids(r'assign\.class\.[^.]+\.reads')], run.classes)
+    grouped = {}
+    for s in run.samples:
+        row = {}
+        for b in biotypes:
+            n = run.value(s, f'assign.class.{b}.reads')
+            if n is not None:
+                row[type_group(b, run.classes)] = row.get(type_group(b, run.classes), 0) + n
+        grouped[s] = row
+    tabs = [(ALL_CLASSES, set()), ('Without spike-ins', {'spike-ins'}),
+            ('Without rRNA and spike-ins', {'rRNA', 'spike-ins'})]
+    present = ordered_groups(list(dict.fromkeys(k for row in grouped.values() for k in row)))
+    categories = {k: {'name': k, 'color': NEUTRAL_DARK if k == 'UniVec' else colour(k)}
+                  for k in ordered_groups(GROUP_ORDER + present)}
+    datasets, cats, labels = [], [], []
+    for g in usable:
+        for tab, left_out in tabs:
+            dataset = {}
+            for value, members in g.groups.items():
+                shares = []
+                for s in members:
+                    row = {k: n for k, n in grouped[s].items() if k not in left_out}
+                    total = sum(row.values())
+                    if total > 0:
+                        shares.append({k: 100 * n / total for k, n in row.items()})
+                if len(shares) >= qcGroups.MIN_SAMPLES:
+                    keys = {k for sh in shares for k in sh}
+                    dataset[group_name(g.column, value)] = {k: sum(sh.get(k, 0.0) for sh in shares) / len(shares)
+                                                            for k in keys}
+            datasets.append(dataset or {'(no group with 3 samples)': {}})
+            cats.append({k: c for k, c in categories.items() if k not in left_out})
+            labels.append({'name': tab, 'ylab': '% (mean of the samples)'})
+    return {**PARENT, 'id': 'ribomarker_groups_composition', 'section_name': 'Groups: composition',
+            'description': terms('Kept reads per RNA class group, as the mean of the samples\' shares per group.',
+                                 [('Mean', 'mean shares add up to 100 %; medians would not'),
+                                  ('Colours', 'the bars\' colours are the RNA class groups; a group\'s own colour is '
+                                              'in the section Groups and in the key of Colour samples by')])
+                           + group_modes('ribomarker_groups_composition_plot', usable),
+            'plot_type': 'bargraph', 'categories': cats,
+            'pconfig': {'id': 'ribomarker_groups_composition_plot', 'title': 'RiboMarker: composition per group',
+                        'ylab': '% (mean of the samples)', 'sort_samples': False, 'cpswitch': False,
+                        'data_labels': labels},
+            'data': datasets}
+
+
+def group_summary_rows(run):
+    """[(grouping, table rows or None)] for qc/group_summary.tsv."""
+    found, usable, per_sample = groups_of(run)
+    return [(g, qcGroups.table(g, per_sample) if g in usable else None) for g in found]
+
+
 MULTIQC_VERSION = '1.35'   # the version report.js was written for (docker/env.lock.txt pins it)
 
-SECTIONS = [samples_table, guide, general_stats, read_fate, tier_fate, composition, multimapping, lengths,
-            spike_table, spike_offsets, spike_recovery, counts_table, tables_section, provenance]
+SECTIONS = [samples_table, guide, general_stats, groups_section, groups_read_fate, groups_classes, groups_library,
+            groups_lengths, groups_composition, groups_spikes, read_fate, tier_fate, composition, multimapping, lengths, spike_table, spike_offsets,
+            spike_recovery, counts_table, tables_section, provenance]
 
 
 # ----------------------------------------------------------------------------- main
@@ -1052,6 +1427,8 @@ def main():
     parser.add_argument('--qc-dir', help='folder with metrics.yaml and multiqc_config.yaml (default: docker/qc of '
                                          'this repository; the Snakefile passes <Snakefile folder>/qc)')
     parser.add_argument('--title', help='report title (default: the run id; the run command sets it)')
+    parser.add_argument('--qc-out', help='folder for mqc/, report_technical.html and group_summary.tsv (default: '
+                                         '<output>/qc; the command report builds in qc/.report.tmp)')
     args = parser.parse_args()
     global DICTIONARY_FILE, MULTIQC_CONFIG      # the Snakefile passes the folder explicitly
     if args.qc_dir:
@@ -1065,8 +1442,12 @@ def main():
     run = Run(report, dictionary)
     run.classes = run_classes(out, report)
     run.out = out
+    write_dir = Path(args.qc_out) if args.qc_out else qc_dir
+    run.metadata = metadata_sheet(write_dir) or metadata_sheet(qc_dir)   # the command report's sheet replaces the run's
+    if run.metadata:
+        run.sheet = run.metadata
 
-    custom = write_custom_content(run, qc_dir / 'mqc')
+    custom = write_custom_content(run, write_dir / 'mqc')
     inputs = custom + tool_reports(out, run.samples, run.mode)
     # the multiqc command of the environment; python -m multiqc if it is not on PATH
     multiqc = [shutil.which('multiqc')] if shutil.which('multiqc') else [sys.executable, '-m', 'multiqc']
@@ -1074,7 +1455,7 @@ def main():
                '--config', str(MULTIQC_CONFIG), '--title', args.title or report['run_id'],
                '--cl-config', 'custom_logo: ' + json.dumps(str((MULTIQC_CONFIG.parent / 'logos' / 'report_logos.png').resolve())),
                '--cl-config', 'custom_css_files: ' + json.dumps([str((MULTIQC_CONFIG.parent / 'report.css').resolve())]),
-               '--outdir', str(qc_dir), '--filename', 'report_technical.html'] + [str(p) for p in inputs]
+               '--outdir', str(write_dir), '--filename', 'report_technical.html'] + [str(p) for p in inputs]
     # report.js uses MultiQC 1.35's report scripts (highlighting, plot data, colour format); another version may
     # break the settings line and the colour selector (critique 2026-10-27): say so
     version = subprocess.run(multiqc + ['--version'], capture_output=True, text=True).stdout.strip()
@@ -1084,8 +1465,9 @@ def main():
     result = subprocess.run(command, capture_output=True, text=True)
     if result.returncode != 0:
         sys.exit(f'MultiQC failed:\n{result.stderr}')
-    size = (qc_dir / 'report_technical.html').stat().st_size
-    print(f'qcReport: {qc_dir / "report_technical.html"} ({size / 1e6:.1f} MB; {sum(p.name.endswith("_mqc.yaml") for p in custom)} RiboMarker sections, '
+    qcGroups.write_tsv(write_dir / 'group_summary.tsv', group_summary_rows(run))   # after MultiQC succeeded
+    size = (write_dir / 'report_technical.html').stat().st_size
+    print(f'qcReport: {write_dir / "report_technical.html"} ({size / 1e6:.1f} MB; {sum(p.name.endswith("_mqc.yaml") for p in custom)} RiboMarker sections, '
           f'{len(inputs) - len(custom)} tool reports)')
 
 

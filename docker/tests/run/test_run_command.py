@@ -6,6 +6,7 @@ import os
 import signal
 import subprocess
 import sys
+import time
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -183,7 +184,7 @@ def test_valid_values_of_allowed_settings_are_taken(tmp_path):
 
 
 def test_report_group_must_be_a_column_of_the_sheet(tmp_path):
-    """report_group (0.3.0, RealSeq review #1): a column name of the user's sheet, checked before the run."""
+    """report_group (0.3.0): a column name of the user's sheet, checked before the run."""
     fastq(tmp_path / 'in', 'A_R1.fastq.gz', 'A_R2.fastq.gz')
     write_sheet(tmp_path / 'in', 'sample;fastq_file;fastq_file2;group\nA;A_R1.fastq.gz;A_R2.fastq.gz;case\n')
     references(tmp_path / 'refs', with_manifest=True)
@@ -485,6 +486,77 @@ def test_a_signal_to_run_alone_reaches_snakemake(tmp_path):
     assert 'stopping on SIGINT' in (run_dir / 'run.log').read_text()
 
 
+def fake_snakemake(tmp_path):
+    """A fake Snakemake that stops on SIGINT, and runs 10 s otherwise; returns (PATH with it first, run dir)."""
+    bin_dir = tmp_path / 'bin'
+    bin_dir.mkdir()
+    (bin_dir / 'snakemake').write_text('#!/bin/bash\ntrap \'echo "stopping on SIGINT"; exit 1\' INT\n'
+                                       'echo started\nfor i in $(seq 100); do sleep 0.1; done\necho "ran to the end"\n')
+    (bin_dir / 'snakemake').chmod(0o755)
+    run_dir = tmp_path / 'out' / 'run'
+    run_dir.mkdir(parents=True)
+    return f'{bin_dir}{os.pathsep}{os.environ["PATH"]}', run_dir
+
+
+def test_snakemake_stops_also_when_run_starts_with_sigint_ignored(tmp_path):
+    """Release 0.4.1: a program started as a background job of a script (a cluster job without
+    a container) starts with SIGINT ignored. Snakemake must not inherit that, or run cannot stop it. Fails with
+    0.4.0's run_snakemake, which started Snakemake before installing its handlers."""
+    path, run_dir = fake_snakemake(tmp_path)
+    driver = tmp_path / 'driver.py'
+    driver.write_text(f'import sys\nfrom pathlib import Path\nsys.path.insert(0, {str(REPO / "docker" / "scripts")!r})\n'
+                      'import runCommand as rc\n'
+                      f'p = dict(run_dir=Path({str(run_dir)!r}), output=Path({str(run_dir.parent)!r}), threads=1)\n'
+                      'try:\n    rc.run_snakemake(p, False)\nexcept KeyboardInterrupt:\n    print("interrupted")\n')
+    child = subprocess.Popen([sys.executable, '-u', str(driver)], env=dict(os.environ, PATH=path),
+                             stdout=subprocess.PIPE, text=True,
+                             preexec_fn=lambda: signal.signal(signal.SIGINT, signal.SIG_IGN))   # as `job &` does
+    assert child.stdout.readline() == 'started\n'
+    t0 = time.time()
+    child.send_signal(signal.SIGTERM)                   # as the batch script's trap does
+    rest, _ = child.communicate(timeout=30)
+    assert 'stopping on SIGINT' in rest and 'interrupted' in rest and 'ran to the end' not in rest
+    assert time.time() - t0 < 5
+
+
+def test_a_signal_while_snakemake_starts_is_passed_on(tmp_path, monkeypatch):
+    """A signal between the handlers and Popen's return reaches Snakemake as soon as it exists (release 0.4.1)."""
+    path, run_dir = fake_snakemake(tmp_path)
+    monkeypatch.setenv('PATH', path)
+    real_popen = rc.subprocess.Popen
+
+    def popen_with_a_signal(*a, **kw):
+        os.kill(os.getpid(), signal.SIGTERM)            # arrives while Snakemake is being started
+        return real_popen(*a, **kw)
+    monkeypatch.setattr(rc.subprocess, 'Popen', popen_with_a_signal)
+    before = signal.signal(signal.SIGTERM, lambda *a: None)   # without run's handlers the signal is lost, not fatal
+    t0 = time.time()
+    try:
+        with pytest.raises(KeyboardInterrupt):
+            rc.run_snakemake(dict(run_dir=run_dir, output=run_dir.parent, threads=1), False)
+    finally:
+        signal.signal(signal.SIGTERM, before)
+    assert time.time() - t0 < 5 and 'ran to the end' not in (run_dir / 'run.log').read_text()
+
+
+def test_a_signal_before_snakemake_starts_means_it_is_not_started(tmp_path, monkeypatch):
+    """A signal once the handlers are in place but before Popen: Snakemake is not started at all (release 0.4.1)."""
+    path, run_dir = fake_snakemake(tmp_path)
+    monkeypatch.setenv('PATH', path)
+    real_signal, sent = signal.signal, []
+
+    def signal_then_term(signum, handler):
+        previous = real_signal(signum, handler)
+        if signum == signal.SIGHUP and not sent:        # the last handler of run_snakemake is in place
+            sent.append(1)
+            os.kill(os.getpid(), signal.SIGTERM)
+        return previous
+    monkeypatch.setattr(rc.signal, 'signal', signal_then_term)
+    monkeypatch.setattr(rc.subprocess, 'Popen', lambda *a, **kw: pytest.fail('Snakemake was started'))
+    with pytest.raises(KeyboardInterrupt):
+        rc.run_snakemake(dict(run_dir=run_dir, output=run_dir.parent, threads=1), False)
+
+
 def test_container_memory_from_cgroup_v1_or_v2(tmp_path, monkeypatch):
     monkeypatch.delenv('RIBOMARKER_CONTAINER', raising=False)
     assert rc.container_memory_gb() is None                        # outside a container
@@ -597,9 +669,10 @@ def test_replaced_tables_reach_the_pipeline_config(tmp_path):
     assert config['tiers'] == str(tiers.resolve()) and config['rna_classes'] == str(classes.resolve())
     assert config['tiers_sha256'] == rc.refTables.sha256(tiers)      # a resume with an edited file is refused
     assert p['tables']['rna_classes']['replaced'] and p['tables']['tiers']['replaced']
-    # the built-in class table names tiers this two-tier order does not have (critique 2026-10-27)
-    assert any('names tiers that the tier list does not have' in w and 'trnas' in w for w in p['warnings'])
+    # trnas is in the references but left out by the order file: its own warning says so, and since release 0.4.1
+    # the class-table warning no longer names it (before: "names tiers that the tier list does not have")
     assert any('leaves out trnas; not used in this run' in w for w in p['warnings'])
+    assert not any('RNA class table' in w and 'trnas' in w for w in p['warnings'])
     assert p['schedule'].startswith('Mapping schedule: 2 references, 1 pass; order: order file tiers.csv')
 
 

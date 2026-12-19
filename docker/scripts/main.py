@@ -13,6 +13,9 @@ from qcCollect import main as qcCollect_main
 from qcReport import main as qcReport_main
 from toolRun import ToolError
 from runCommand import main as run_main
+from mergeRuns import main as merge_main
+from batchesCommand import main as batches_main
+from reportCommand import main as report_main
 
 # the pipeline scripts, by the name given with --script
 SCRIPTS = {
@@ -56,6 +59,12 @@ def main():
 if __name__ == "__main__":
     if len(sys.argv) > 1 and sys.argv[1] == "run":   # main.py run SHEET OUTPUT ...
         sys.exit(run_main(sys.argv[2:]))
+    if len(sys.argv) > 1 and sys.argv[1] == "merge":   # main.py merge OUT --sheet SHEET RUN_DIR ... (release 0.4.1)
+        sys.exit(merge_main(sys.argv[2:]))
+    if len(sys.argv) > 1 and sys.argv[1] == "batches":   # main.py batches SHEET OUT ... (release 0.4.1)
+        sys.exit(batches_main(sys.argv[2:]))
+    if len(sys.argv) > 1 and sys.argv[1] == "report":   # main.py report RUN_DIR --sheet SHEET (release 0.4.1)
+        sys.exit(report_main(sys.argv[2:]))
     try:
         main()
     except ToolError as error:    # a failed tool: one clear message instead of a traceback

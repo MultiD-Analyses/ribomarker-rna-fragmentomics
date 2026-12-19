@@ -330,7 +330,7 @@ def test_checks_tsv_lists_every_check(reported):
 
 
 def test_only_non_equal_checks_under_the_general_statistics(reported):
-    """No check section and no Run overview (Martin 2026-10-26): in the General Statistics section the summary
+    """No check section and no Run overview: in the General Statistics section the summary
     line and the warnings ("none" if none); a check that differs is listed there, exactly that check."""
     import qcReport
     _, run_dir, report, _, sections, _ = reported
@@ -436,7 +436,7 @@ def test_report_header_logo_versions_and_provenance(reported):
     details.append(f"code {version['code_fingerprint'][:12]}")       # always: from the code files or the image
     pipeline = f"{version['version']} ({', '.join(details)})"
     assert html.escape(pipeline) in provenance['data']
-    # #4 of Martin's review: the pipeline and the method under Provenance, as in the README, and in Tool Citations
+    # the pipeline and the method under Provenance, as in the README, and in Tool Citations
     assert 'Please cite' in provenance['data'] and '10.1261/rna.080861.125' in provenance['data']
     assert 'data-doi="10.5281/zenodo.23475622"' in text and 'data-doi="10.1261/rna.080861.125"' in text
     assert versions['RiboMarker pipeline'] == {
@@ -528,7 +528,7 @@ def test_composition_names_groups_that_gain_reads(reported):
     assert 'S1: lncRNA and other ncRNA' in description and 'S2: lncRNA and other ncRNA' in description
 
 
-# ----------------------------------------------------------------------------- 0.3.0 (RealSeq review)
+# ----------------------------------------------------------------------------- 0.3.0
 
 def qcReport_palette():
     import qcReport
@@ -538,7 +538,7 @@ def qcReport_palette():
 def test_sample_table_from_the_users_sheet(reported):
     """#1: the user's sheet (semicolons, byte-order mark, own column order) in the run's sample order; the FASTQ
     columns hidden at first; a 'Colour samples by' selector with every other column (report.js colours the samples
-    through MultiQC's highlighting; Martin 2026-10-26: chosen in the report, report_group is the first choice)."""
+    through MultiQC's highlighting: chosen in the report, report_group is the first choice)."""
     _, run, report, _, sections, _ = reported
     table = sections['ribomarker_samples']
     assert list(table['data']) == ['S1', 'S2', 'S3', 'S4']
@@ -592,7 +592,7 @@ def test_detected_genes_per_class_plot(reported):
     """#18: one bar per sample and class, the collected counts.detected.{class}.gt{n}."""
     import refTables
     _, _, _, long, sections, _ = reported
-    section = sections['ribomarker_counts']                      # one section with the counts (Martin 2026-10-26)
+    section = sections['ribomarker_counts']                      # one section with the counts
     classes = refTables.ClassTable(refTables.default_table('human'), 'human')
     assert [d['name'] for d in section['pconfig']['data_labels']] == ['> 0 reads', '> 5 reads', '> 10 reads']
     assert section['pconfig']['logswitch'] is True
@@ -633,7 +633,7 @@ def test_guide_tables_and_class_names(reported):
 
 
 def test_samples_first_then_guide_then_general_statistics(reported):
-    """Martin 2026-10-26: Samples, How to read this report, General Statistics, then the other sections; MultiQC's
+    """Samples, How to read this report, General Statistics, then the other sections; MultiQC's
     own General Statistics (fixed under the header) is turned off; the check status is one line in Samples."""
     _, run_dir, report, _, sections, _ = reported
     text = (run_dir / 'qc' / 'report_technical.html').read_text()

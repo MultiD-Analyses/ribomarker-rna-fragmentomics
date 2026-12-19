@@ -41,7 +41,7 @@ def prepare_run(tmp_path, mode):
         'paired_end': mode == 'pe',
         'remove_multimap': True,
         'remove_antisense': True,
-        # the user's sample sheet with extra columns (RealSeq review #1; configuration route) and its group column
+        # the user's sample sheet with extra columns (configuration route) and its group column
         'sample_sheet': str(tmp_path / f'sample_sheet_{mode}.csv'),
         'report_group': 'group',
     }

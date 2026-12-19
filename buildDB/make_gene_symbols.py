@@ -64,7 +64,7 @@ SOURCES = {
         'status': 'verified 2026-10-27: URLs and formats checked with --inspect (HGNC/MGI, GTF, MirGeneDB 2026-10-26; miRBase 2026-10-27)',
         'symbols': 'hgnc',
         'downloads': {
-            # the newest quarterly file (link from genenames.org/download/archive/quarterly/tsv/, Martin 2026-10-26)
+            # the newest quarterly file (link from genenames.org/download/archive/quarterly/tsv/)
             'hgnc': {'url': 'https://storage.googleapis.com/public-download-files/hgnc/archive/archive/quarterly/tsv/'
                             'hgnc_complete_set_2026-10-06.tsv',
                      'version': 'HGNC complete set, quarterly 2026-10-06 (CC0)'},

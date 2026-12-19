@@ -6,7 +6,7 @@ The RiboMarker pipeline turns small-RNA sequencing reads (FASTQ files) into:
 - **per-transcript coverage** files (bedgraph),
 - a **technical QC report** (one HTML file) with every step's numbers and consistency checks.
 
-It is made for libraries prepared with the RiboMarker small-RNA protocol of RealSeq Biosciences and for **human** or **mouse** samples. It runs in Docker. The pipeline stops at counts and coverage: it applies no normalization and no downstream statistics.
+It is made for libraries prepared with the RiboMarker small-RNA protocol of RealSeq Biosciences and for **human** or **mouse** samples. It runs in Docker, or under Apptainer on a cluster. The pipeline stops at counts and coverage: it applies no normalization and no downstream statistics.
 
 Full documentation: **[USER_GUIDE.md](USER_GUIDE.md)**.
 
@@ -139,6 +139,10 @@ The built-in references can be replaced by your own, for example another miRNA o
 ```
 
 The folder holds the Bowtie indexes, a list of them in priority order, and a BED file with the reference sequences and their labels. The RNA class table turns the labels into RNA classes: with ranks for overlapping features, groups and an order for the report, and whether a class belongs in the gene table. The class table can also be replaced on its own, with the built-in references (`--rna-classes FILE`); start from the copy in a run's `tables/` folder. The easiest start is a copy of the built-in references, changed one reference at a time. Format and caveats: [user guide, *Own references*](USER_GUIDE.md#53-own-references); building references from their original sources: [`buildDB/`](buildDB/README.md).
+
+## Large cohorts and clusters
+
+A cohort of many samples can be run in batches, for example as a SLURM job array on a computer cluster, with the image under Apptainer: `batches` splits the cohort's sample sheet and writes the job script, each batch is an ordinary run with its own QC report, and `merge` joins the batches into one cohort folder laid out as a run's, with one QC report of all samples and a summary table of one row per sample. Steps, sizing and checks: [user guide §12](USER_GUIDE.md#12-cohorts-in-batches).
 
 ## Citing
 

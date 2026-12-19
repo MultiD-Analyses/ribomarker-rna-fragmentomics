@@ -227,6 +227,8 @@ def read_cutadapt_trim(c, out, sample):
     too_short = to_int(counts['filtered']['too_short'])
     written = to_int(counts['output'])
     bases = report['adapters_read1'][0]['three_prime_end']['adjacent_bases']
+    if bases is None and reads_in == 0:    # cutadapt writes null for a sample without reads (release 0.4.1)
+        bases = {base: 0 for base in ('A', 'C', 'G', 'T', '')}
     base_counts = [to_int(bases[base]) for base in ('A', 'C', 'G', 'T', '')]
     if c.mode == 'pe':
         r2_with_adapter = to_int(counts['read2_with_adapter'])
@@ -534,11 +536,12 @@ def read_distinct_sequences(c, out, sample):
 
 def read_sample_metrics_log(c, out, sample):
     values = dict(row[:2] for row in read_rows(out / 'metrics' / f'{sample}.log') if len(row) >= 2)
-    median = float(values['median_read_length'])
     totals = {key: to_int(values[key]) for key in ('mapping_total', 'reads_total')}    # check C6
-    kept, unmapped = c.get(sample, 'assign.kept'), c.get(sample, 'assign.unmapped')
-    n = kept + unmapped if kept is not None and unmapped is not None else None   # the reads in the length tally
-    c.put(sample, 'assign.median_read_length', median, n_reads=n)
+    if values['median_read_length'] != '':     # empty: the sample has no reads, no median (release 0.4.1)
+        median = float(values['median_read_length'])
+        kept, unmapped = c.get(sample, 'assign.kept'), c.get(sample, 'assign.unmapped')
+        n = kept + unmapped if kept is not None and unmapped is not None else None   # the reads in the length tally
+        c.put(sample, 'assign.median_read_length', median, n_reads=n)
     c.facts[sample].update(totals)
 
 
@@ -738,7 +741,7 @@ def sheet_table(path):
 
 
 def read_user_sheet(c, out, config):
-    """The user's sample sheet for the report (RealSeq review #1): <run>/sample_sheet.csv, which run copies there,
+    """The user's sample sheet for the report: <run>/sample_sheet.csv, which run copies there,
     or the file of the configuration key sample_sheet (config route). Without either nothing is recorded."""
     path = out / 'sample_sheet.csv'
     if not path.exists():

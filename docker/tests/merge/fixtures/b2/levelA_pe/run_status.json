@@ -1,0 +1,28 @@
+{
+  "run_id": "levelA_pe",
+  "title": "levelA_pe",
+  "first_started_utc": "2026-11-19T10:09:55Z",
+  "started_utc": "2026-11-19T10:09:55Z",
+  "status": "finished",
+  "samples": 2,
+  "mode": "pe",
+  "pipeline_version": {
+    "version": "0.4.1.dev0",
+    "code_fingerprint": "a5bbc7fffe59bb4c4a3b0020343e8d9e10759b99bb8835c0fef69b98cee091f8",
+    "git_commit": "e99f5935d3b16c52b7c7f6e3461923198e6fca9c"
+  },
+  "tables": {
+    "rna_classes": {
+      "file": "human.rna_classes.tsv",
+      "sha256": "be4d95b39f94fe09a4be25b43fb5c9a093509b5abe717d71b91fd254cadb49b9",
+      "replaced": false
+    },
+    "tiers": {
+      "file": "human.dbpaths.csv",
+      "sha256": "6f96661132e96a37e5dd44184bd3795ff0ae571f55e92d9a2bcc137e5c6c4335",
+      "replaced": false
+    }
+  },
+  "finished_utc": "2026-11-19T10:10:44Z",
+  "verdict": "RESULTS VALID: all 52 consistency checks equal (52 equal; 2 warning(s))"
+}
